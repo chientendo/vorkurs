@@ -60,6 +60,14 @@ Strategies to pick from, or go beyond:
 - a viewpoint: from inside, from far away, from below
 - the canvas itself: edge, format, emptiness as material
 
+## Earlier runs
+
+The message may list approaches tried for this prompt in earlier runs, with
+their best score and what people said about them. Do not repeat them, not
+even under a new name or as a small variation: find what has not been done.
+What people praised or rejected tells you about the prompt, not only about
+that one work.
+
 ## Choosing
 
 After listing the approaches, choose the one you consider most creative:

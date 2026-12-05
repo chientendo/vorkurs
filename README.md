@@ -11,6 +11,10 @@ answer a prompt with circles, squares and triangles on an A3 portrait canvas.
 The loop runs until the Critic gives 95 or the run is stopped by hand. The
 Ideator rescues a stuck concept, or switches it when the idea is exhausted.
 
+A memory in the browser keeps the approaches of earlier runs, so the Ideator
+does not repeat itself, and people's judgements from the viewer, so the Critic
+learns where its taste differs.
+
 ## Run
 
 ```sh

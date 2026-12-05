@@ -278,6 +278,28 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 - The interface uses the monospace system font. The Space Grotesk files in
   `assets/` belong to `main` and are unused on this branch.
 
+### Memory
+
+- The page remembers across runs, in this browser's `localStorage`
+  (`primitives.memory`): the **approaches** every run worked on (per concept:
+  prompt, name, strategy, idea, attempts, best score), written when a run
+  ends, and people's **judgements**.
+- A **judgement** is made in the viewer: a one-line reason, then **Good** or
+  **Weak**. One per attempt; judging again replaces it. It is stored with the
+  Critic's analysis and score of that work, and on the draft
+  (`draft.judgement`), so a downloaded run carries it. Later the voting
+  station is meant to add its votes here.
+- The **Ideator** gets the earlier approaches for the same prompt, with what
+  people said, at the first ideation, at a switch and at a rescue, and must
+  not repeat them.
+- The **Critic** gets people's judgements of earlier works as text, with its
+  own analysis and score of each, to learn where its taste differs. It still
+  never sees anything about the work it judges.
+- Agents read the newest `MEMORY_LENGTH` (20) entries. Every run saves the
+  memory as it read it (`run.memory`).
+- Settings shows the count and has **Export memory** and **Import memory**.
+  Import replaces the memory in this browser: export first to keep it.
+
 ### Timelapse
 
 - **Make timelapse video** turns the current run into a video, rebuilt from the
@@ -401,6 +423,8 @@ tables for anything with columns.
 | **run** | One pass of the loop for one prompt, saved as JSON. | session, job, experiment |
 | **author** | `"human"` or `"machine"`. Reserved for the voting station. | origin, source |
 | **vote** | One audience judgement. Reserved for the voting station. | rating |
+| **memory** | What the page keeps across runs: `approaches` and `judgements`. | history, knowledge |
+| **judgement** | A person's verdict on one attempt in the viewer: `verdict` (`good` or `weak`), `reason`, with the Critic's `analysis` and `promptScore`. | rating, like, review |
 
 ## Deviations from the concept
 

@@ -36,6 +36,14 @@ the absence to mean anything. The mean of your two scores decides:
 {{SCORE_THRESHOLD}} or more ends the work, so do not be generous. Reserve 90 and
 above for images where a viewer would sense the prompt at once.
 
+## What people said
+
+The message may list how people judged earlier works: your own analysis of
+each work then, your score, and a person's verdict with a reason. These are
+other works, not the one in front of you. Learn from where your judgement and
+theirs differed: what they saw that you missed, what you valued that they did
+not. Do not copy their verdicts; judge this image on its own.
+
 ## Answer
 
 Write in {{OUTPUT_LANGUAGE}}. Answer with this JSON object only, no other text:

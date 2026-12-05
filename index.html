@@ -333,6 +333,21 @@
         max-width: 100%;
         max-height: calc(92vh - 16px);
       }
+      .viewer-judgement {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .viewer-judgement label {
+        flex-basis: 100%;
+      }
+      .viewer-judgement input {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+      }
       .viewer-side {
         overflow: auto;
         padding: 8px;
@@ -441,6 +456,12 @@
         <label>Ideator voice <select id="ideatorVoiceSelect"></select></label>
         <label>Maker voice <select id="makerVoiceSelect"></select></label>
         <label>Critic voice <select id="criticVoiceSelect"></select></label>
+        <p id="memoryText"></p>
+        <button id="exportMemoryButton" type="button">Export memory</button>
+        <label class="label-button">
+          Import memory
+          <input id="importMemoryInput" type="file" accept=".json,application/json" />
+        </label>
       </fieldset>
     </details>
 
@@ -494,6 +515,15 @@
             </button>
             <button id="savePngButton" type="button">Save PNG</button>
           </div>
+          <div class="viewer-judgement">
+            <label>
+              Your judgement, one line why
+              <input id="reasonInput" type="text" />
+            </label>
+            <button id="goodButton" type="button">Good</button>
+            <button id="weakButton" type="button">Weak</button>
+            <span id="judgementText"></span>
+          </div>
           <div id="viewerInfo"></div>
         </aside>
       </div>
@@ -519,6 +549,8 @@
       const MAX_TITLE_WORDS = 5;
       const OUTPUT_LANGUAGE = "English";
       const CRITIC_IMAGE_HEIGHT = 1024;
+      // Memory entries an agent reads: the newest ones only, to fit the context.
+      const MEMORY_LENGTH = 20;
       // Timelapse: A3 image plus a caption bar, seconds per frame type.
       const VIDEO_WIDTH = 1080;
       const VIDEO_IMAGE_HEIGHT = Math.round((VIDEO_WIDTH * CANVAS_HEIGHT) / CANVAS_WIDTH);
@@ -531,6 +563,7 @@
         agentConfig: "primitives.agentConfig",
         voicePrefix: "primitives.voice.",
         panelShares: "primitives.panelShares",
+        memory: "primitives.memory",
       };
       // Interface only, not saved with a run: panel widths in parts of 100.
       const DEFAULT_PANEL_SHARES = [25, 50, 25];
@@ -549,6 +582,7 @@
         MAX_TITLE_WORDS,
         OUTPUT_LANGUAGE,
         CRITIC_IMAGE_HEIGHT,
+        MEMORY_LENGTH,
       };
 
       // Local Ollama for now; see AGENTS.md for the Claude config.
@@ -656,6 +690,10 @@
       const viewerCloseButton = document.querySelector("#viewerCloseButton");
       const saveSvgButton = document.querySelector("#saveSvgButton");
       const savePngButton = document.querySelector("#savePngButton");
+      const reasonInput = document.querySelector("#reasonInput");
+      const judgementText = document.querySelector("#judgementText");
+      const memoryText = document.querySelector("#memoryText");
+      const importMemoryInput = document.querySelector("#importMemoryInput");
 
       let currentRun = null;
       let viewerDraft = null;
@@ -1098,7 +1136,10 @@
           untried.length > 0
             ? `Untried approaches:\n${JSON.stringify(untried, null, 2)}`
             : "No untried approaches are left. Propose new ones.",
-        ].join("\n\n");
+          describeEarlierApproaches(run.memory, prompt.id),
+        ]
+          .filter(Boolean)
+          .join("\n\n");
       }
 
       // The rescue sees what the Ideator normally never sees: the render and the critique.
@@ -1124,7 +1165,10 @@
           untried.length > 0
             ? `Untried approaches:\n${JSON.stringify(untried, null, 2)}`
             : "No untried approaches are left. You may propose new ones.",
-        ].join("\n\n");
+          describeEarlierApproaches(run.memory, prompt.id),
+        ]
+          .filter(Boolean)
+          .join("\n\n");
       }
 
       function readRescue(rawText) {
@@ -1204,6 +1248,8 @@
           voices: muteInput.checked
             ? "muted"
             : Object.fromEntries(AGENT_NAMES.map((name) => [name, voiceSelects[name].value])),
+          // The memory as this run read it; what it adds is saved when it ends.
+          memory: readMemory(),
           calls: [],
           ideations: [],
           rescues: [],
@@ -1214,7 +1260,12 @@
         };
         currentRun = run;
 
-        let approach = await ideate(run, prompt, `Prompt: ${prompt.en}`, "First approaches");
+        let approach = await ideate(
+          run,
+          prompt,
+          [`Prompt: ${prompt.en}`, describeEarlierApproaches(run.memory, prompt.id)].filter(Boolean).join("\n\n"),
+          "First approaches",
+        );
         run.approaches.push(...run.ideations.at(-1).approaches);
         let thresholdDraft = null;
 
@@ -1285,7 +1336,8 @@
 
             setStatus(describeRun(run, `Critic: attempt ${attempt}`));
             const critiqueText = await callModel(run, "critic", {
-              text: `Prompt: ${prompt.en}`,
+              // People's earlier judgements are text about other works; this one stays unseen.
+              text: [`Prompt: ${prompt.en}`, describeJudgements(run.memory)].filter(Boolean).join("\n\n"),
               imageBase64,
             });
             const critique = extractJson(critiqueText);
@@ -1396,8 +1448,114 @@
             }
           : null;
         run.finishedAt = new Date().toISOString();
+        saveMemory(addApproaches(readMemory(), run));
         showFinal(run);
         await speechQueue;
+      }
+
+      // ---------- Memory ----------
+
+      // Kept across runs in this browser: approaches tried and people's judgements.
+      function readMemory() {
+        const memory = JSON.parse(localStorage.getItem(STORAGE_KEYS.memory) ?? "null");
+        return { approaches: memory?.approaches ?? [], judgements: memory?.judgements ?? [] };
+      }
+
+      function saveMemory(memory) {
+        localStorage.setItem(STORAGE_KEYS.memory, JSON.stringify(memory));
+        showMemoryCount(memory);
+      }
+
+      function showMemoryCount(memory) {
+        memoryText.textContent = `Memory: ${memory.approaches.length} approaches, ${memory.judgements.length} judgements.`;
+      }
+
+      // One entry per concept a run worked on; a run saved again replaces its entries.
+      function addApproaches(memory, run) {
+        const approaches = run.concepts.map((concept) => ({
+          runStartedAt: run.startedAt,
+          promptId: run.prompt.id,
+          name: concept.approach.name,
+          strategy: concept.approach.strategy,
+          idea: concept.approach.idea,
+          attemptCount: concept.attemptCount,
+          bestScore: concept.bestScore,
+        }));
+        return {
+          ...memory,
+          approaches: [
+            ...memory.approaches.filter((known) => known.runStartedAt !== run.startedAt),
+            ...approaches,
+          ],
+        };
+      }
+
+      // One judgement per attempt; judging it again replaces the earlier one.
+      function addJudgement(memory, judgement) {
+        return {
+          ...memory,
+          judgements: [
+            ...memory.judgements.filter(
+              (known) =>
+                known.runStartedAt !== judgement.runStartedAt || known.attempt !== judgement.attempt,
+            ),
+            judgement,
+          ],
+        };
+      }
+
+      function describeEarlierApproaches(memory, promptId) {
+        const lines = memory.approaches
+          .filter((approach) => approach.promptId === promptId)
+          .slice(-MEMORY_LENGTH)
+          .map((approach) => {
+            const verdicts = memory.judgements
+              .filter(
+                (judgement) =>
+                  judgement.runStartedAt === approach.runStartedAt &&
+                  judgement.approachName === approach.name,
+              )
+              .map((judgement) => `${judgement.verdict} (“${judgement.reason}”)`);
+            const people = verdicts.length > 0 ? ` People: ${verdicts.join(", ")}.` : "";
+            return `- ${approach.name} (${approach.strategy}): ${approach.idea} ${approach.attemptCount} attempts, best score ${approach.bestScore ?? "none"}.${people}`;
+          });
+        return lines.length > 0
+          ? `Approaches tried in earlier runs for this prompt (do not repeat them, not even under a new name):\n${lines.join("\n")}`
+          : "";
+      }
+
+      function describeJudgements(memory) {
+        const lines = memory.judgements
+          .slice(-MEMORY_LENGTH)
+          .map(
+            (judgement) =>
+              `- Prompt "${judgement.promptEn}". Your analysis then: ${judgement.analysis} You scored ${judgement.promptScore}. A person judged it ${judgement.verdict}: “${judgement.reason}”`,
+          );
+        return lines.length > 0 ? `How people judged earlier works:\n${lines.join("\n")}` : "";
+      }
+
+      function judgeViewerDraft(verdict) {
+        const judgement = {
+          runStartedAt: currentRun.startedAt,
+          attempt: viewerDraft.attempt,
+          promptId: currentRun.prompt.id,
+          promptEn: currentRun.prompt.en,
+          approachName: currentRun.concepts?.[viewerDraft.conceptNumber - 1]?.approach.name ?? "",
+          analysis: viewerDraft.critique.analysis,
+          promptScore: viewerDraft.critique.promptScore,
+          verdict,
+          reason: reasonInput.value.trim(),
+          judgedAt: new Date().toISOString(),
+        };
+        // Also on the draft, so a downloaded run carries it.
+        viewerDraft.judgement = judgement;
+        saveMemory(addJudgement(readMemory(), judgement));
+        showJudgement(viewerDraft);
+      }
+
+      function showJudgement(draft) {
+        reasonInput.value = draft.judgement?.reason ?? "";
+        judgementText.textContent = draft.judgement ? `Saved: ${draft.judgement.verdict}.` : "";
       }
 
       // ---------- Voices ----------
@@ -1622,6 +1780,7 @@
       // One attempt large, with the analysis the card leaves out.
       function openViewer(draft) {
         viewerDraft = draft;
+        showJudgement(draft);
         viewerHeading.textContent = `Attempt ${draft.attempt} · Concept ${draft.conceptNumber}`;
         viewerWork.replaceChildren();
         viewerWork.insertAdjacentHTML("beforeend", draft.svg);
@@ -2012,6 +2171,19 @@
         check(rescue.thoughts === "- one", "rescue thoughts");
         const unreadableRescue = readRescue("no json");
         check(!unreadableRescue.isReadable && unreadableRescue.mode === "steer", "unreadable rescue steers");
+        const memoryRun = {
+          startedAt: "r1",
+          prompt: { id: "calm" },
+          concepts: [{ approach: { name: "Still", strategy: "s", idea: "i" }, attemptCount: 3, bestScore: 70 }],
+        };
+        let memory = addApproaches(addApproaches({ approaches: [], judgements: [] }, memoryRun), memoryRun);
+        check(memory.approaches.length === 1, "a run saved again replaces its approaches");
+        const judgement = { runStartedAt: "r1", attempt: 2, approachName: "Still", verdict: "weak", reason: "cliché" };
+        memory = addJudgement(addJudgement(memory, { ...judgement, verdict: "good" }), judgement);
+        check(memory.judgements.length === 1 && memory.judgements[0].verdict === "weak", "judging again replaces");
+        check(describeEarlierApproaches(memory, "calm").includes("People: weak (“cliché”)"), "earlier approaches with people's verdict");
+        check(describeEarlierApproaches(memory, "chaos") === "", "only the same prompt");
+        check(describeJudgements({ approaches: [], judgements: [] }) === "", "no judgements, no text");
         check(resizePanelShares([30, 40, 30], 0, 10).join() === "40,30,30", "divider moves width");
         check(resizePanelShares([30, 40, 30], 1, 50).join() === "30,55,15", "panel keeps its minimum");
         const concepts = [
@@ -2114,6 +2286,32 @@
         });
 
         initDividers();
+
+        showMemoryCount(readMemory());
+        document.querySelector("#goodButton").addEventListener("click", () => judgeViewerDraft("good"));
+        document.querySelector("#weakButton").addEventListener("click", () => judgeViewerDraft("weak"));
+        document.querySelector("#exportMemoryButton").addEventListener("click", () =>
+          downloadFile(
+            `memory-${new Date().toISOString().slice(0, 10)}.json`,
+            JSON.stringify(readMemory(), null, 2),
+            "application/json",
+          ),
+        );
+        // Import replaces the memory in this browser; export first to keep it.
+        importMemoryInput.addEventListener("change", async () => {
+          const [file] = importMemoryInput.files;
+          if (!file) return;
+          try {
+            const memory = JSON.parse(await file.text());
+            if (!Array.isArray(memory?.approaches) || !Array.isArray(memory?.judgements)) {
+              throw new Error("This file is not a PRIMITIVES memory.");
+            }
+            saveMemory(memory);
+          } catch (error) {
+            setStatus(`Could not import memory: ${error.message}`);
+          }
+          importMemoryInput.value = "";
+        });
 
         muteInput.addEventListener("change", () => {
           if (muteInput.checked && "speechSynthesis" in window) speechSynthesis.cancel();
