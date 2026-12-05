@@ -458,6 +458,7 @@
         <label>Critic voice <select id="criticVoiceSelect"></select></label>
         <p id="memoryText"></p>
         <button id="exportMemoryButton" type="button">Export memory</button>
+        <button id="clearMemoryButton" type="button">Clear memory</button>
         <label class="label-button">
           Import memory
           <input id="importMemoryInput" type="file" accept=".json,application/json" />
@@ -2297,6 +2298,12 @@
             "application/json",
           ),
         );
+        // shortcut: a debug aid; remove or guard it before the exhibition.
+        document.querySelector("#clearMemoryButton").addEventListener("click", () => {
+          if (!confirm("Clear the memory in this browser? Export it first to keep it.")) return;
+          localStorage.removeItem(STORAGE_KEYS.memory);
+          showMemoryCount(readMemory());
+        });
         // Import replaces the memory in this browser; export first to keep it.
         importMemoryInput.addEventListener("change", async () => {
           const [file] = importMemoryInput.files;

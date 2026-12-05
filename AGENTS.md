@@ -297,8 +297,9 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
   never sees anything about the work it judges.
 - Agents read the newest `MEMORY_LENGTH` (20) entries. Every run saves the
   memory as it read it (`run.memory`).
-- Settings shows the count and has **Export memory** and **Import memory**.
-  Import replaces the memory in this browser: export first to keep it.
+- Settings shows the count and has **Export memory**, **Clear memory** (a
+  debug aid, asks first) and **Import memory**. Import and Clear replace the
+  memory in this browser: export first to keep it.
 
 ### Timelapse
 
