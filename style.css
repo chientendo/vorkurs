@@ -14,3 +14,67 @@
   src: url("assets/SpaceGrotesk-Bold.ttf");
   font-weight: 700;
 }
+
+/* The stations (draw, vote, archive): large touch targets, black on paper. */
+.station {
+  margin: 0;
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-size: 20px;
+  line-height: 1.4;
+  color: #000;
+  background: #f8f8f8;
+  -webkit-user-select: none;
+  user-select: none;
+  --secondary: #555;
+  --muted: #8a8a8a;
+  --accent: #0057ff;
+}
+.station [hidden] {
+  display: none !important;
+}
+.station h1,
+.station h2 {
+  font-weight: 500;
+  margin: 0;
+}
+.station button {
+  font: inherit;
+  min-height: 3em;
+  padding: 0.5em 1em;
+  border: 2px solid #000;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.station button[aria-pressed="true"],
+.station button.is-primary {
+  background: #000;
+  color: #fff;
+}
+.station button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.station .muted {
+  color: var(--muted);
+}
+.language-switch {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  display: flex;
+  gap: 0.25rem;
+  z-index: 10;
+}
+.language-switch button {
+  min-height: 2.2em;
+  padding: 0.2em 0.6em;
+}
+.work-image {
+  display: block;
+  background: #fff;
+  box-shadow: 0 0 0 1px #ddd;
+  aspect-ratio: 2970 / 4200;
+}

@@ -1,0 +1,902 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <title>VORKURS · design station</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .screen {
+        min-height: 100dvh;
+        box-sizing: border-box;
+        padding: 2rem;
+      }
+      .start-screen,
+      .end-screen {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1.5rem;
+        max-width: 40rem;
+        margin: 0 auto;
+      }
+      .prompt-large {
+        font-size: 3.5rem;
+        font-weight: 500;
+        line-height: 1.1;
+      }
+      .button-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+      .choose-screen h2 {
+        margin: 1.5rem 0 0.5rem;
+        font-size: 1rem;
+        color: var(--secondary);
+      }
+      .choose-screen .button-row button {
+        min-width: 10rem;
+      }
+
+      .draw-screen {
+        display: grid;
+        grid-template-columns: 9rem 1fr 15rem;
+        gap: 1rem;
+        height: 100dvh;
+        box-sizing: border-box;
+        padding: 1rem;
+      }
+      .tool-bar {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+      }
+      .tool-bar hr {
+        width: 100%;
+        border: 0;
+        border-top: 1px solid #ccc;
+        margin: 0.25rem 0;
+      }
+      .tool-bar button {
+        min-height: 2.6em;
+        padding: 0.3em 0.5em;
+      }
+      .editor {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        touch-action: none;
+        background: #ddd;
+      }
+      .editor .handle {
+        fill: #fff;
+        stroke: var(--accent);
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+      .editor .outline,
+      .editor .handle-line {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+        pointer-events: none;
+      }
+      .side-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        padding-top: 3rem;
+        overflow: auto;
+      }
+      .side-column .prompt-text {
+        font-size: 1.6rem;
+        font-weight: 500;
+        line-height: 1.15;
+      }
+      .side-column .help-text {
+        font-size: 0.85rem;
+        color: var(--secondary);
+      }
+      .side-column .finish-button {
+        margin-top: auto;
+      }
+      @media (orientation: portrait) {
+        .draw-screen {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto 1fr auto;
+        }
+        .tool-bar {
+          flex-direction: row;
+          flex-wrap: wrap;
+          grid-row: 3;
+        }
+        .tool-bar hr {
+          display: none;
+        }
+        .editor {
+          grid-row: 2;
+        }
+        .side-column {
+          grid-row: 1;
+          flex-direction: row;
+          align-items: center;
+          padding-top: 0;
+          padding-right: 7rem;
+        }
+        .side-column .help-text {
+          display: none;
+        }
+        .side-column .finish-button {
+          margin: 0 0 0 auto;
+        }
+      }
+
+      .title-screen {
+        display: grid;
+        grid-template-columns: minmax(0, 22rem) minmax(0, 30rem);
+        justify-content: center;
+        align-items: center;
+        gap: 3rem;
+      }
+      .title-screen .work-image,
+      .end-screen .work-image {
+        width: 100%;
+        max-height: 80dvh;
+        object-fit: contain;
+      }
+      .end-screen .work-image {
+        align-self: flex-start;
+        width: auto;
+        height: 45dvh;
+      }
+      .title-form {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+      .title-form input {
+        font: inherit;
+        font-size: 1.8rem;
+        padding: 0.4em 0.5em;
+        border: 2px solid #000;
+        border-radius: 0;
+        -webkit-user-select: text;
+        user-select: text;
+      }
+      .error-text {
+        color: #c00;
+        min-height: 1.4em;
+      }
+      .self-check-text {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        margin: 0;
+        padding: 0.5rem 1rem;
+        background: #000;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body class="station">
+    <div class="language-switch">
+      <button id="englishButton" type="button" aria-pressed="true">EN</button>
+      <button id="germanButton" type="button" aria-pressed="false">DE</button>
+    </div>
+
+    <main id="startScreen" class="screen start-screen">
+      <p class="muted" data-label="yourPrompt"></p>
+      <h1 id="startPromptText" class="prompt-large"></h1>
+      <p data-label="intro"></p>
+      <div class="button-row">
+        <button
+          id="startButton"
+          class="is-primary"
+          type="button"
+          data-label="start"
+        ></button>
+        <button id="otherPromptButton" type="button" data-label="other"></button>
+      </div>
+    </main>
+
+    <main id="chooseScreen" class="screen choose-screen" hidden>
+      <h1 data-label="choose"></h1>
+      <div id="chooseList"></div>
+      <p>
+        <button id="chooseBackButton" type="button" data-label="back"></button>
+      </p>
+    </main>
+
+    <main id="drawScreen" class="draw-screen" hidden>
+      <div class="tool-bar">
+        <button type="button" data-add="circle" data-label="circle"></button>
+        <button type="button" data-add="square" data-label="square"></button>
+        <button type="button" data-add="triangle" data-label="triangle"></button>
+        <hr />
+        <button type="button" data-fill="black" data-label="black"></button>
+        <button type="button" data-fill="white" data-label="white"></button>
+        <button id="forwardButton" type="button" data-label="forward"></button>
+        <button id="backwardButton" type="button" data-label="backward"></button>
+        <button id="deleteButton" type="button" data-label="delete"></button>
+        <hr />
+        <button id="undoButton" type="button" data-label="undo"></button>
+      </div>
+      <svg id="editorSvg" class="editor" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <clipPath id="paperClip">
+            <rect id="paperClipRect" />
+          </clipPath>
+        </defs>
+        <g id="ghostLayer" opacity="0.25"></g>
+        <rect id="paperRect" fill="#fff" />
+        <g id="shapeLayer" clip-path="url(#paperClip)"></g>
+        <g id="handleLayer"></g>
+      </svg>
+      <div class="side-column">
+        <p id="drawPromptText" class="prompt-text"></p>
+        <p class="help-text" data-label="help"></p>
+        <button
+          id="finishButton"
+          class="finish-button is-primary"
+          type="button"
+          data-label="finish"
+        ></button>
+      </div>
+    </main>
+
+    <main id="titleScreen" class="screen title-screen" hidden>
+      <img id="titleImage" class="work-image" alt="" />
+      <form id="titleForm" class="title-form">
+        <h1 data-label="titleQuestion"></h1>
+        <input id="titleInput" maxlength="80" autocomplete="off" />
+        <p id="wordCountText" class="muted"></p>
+        <div class="button-row">
+          <button
+            id="saveButton"
+            class="is-primary"
+            type="submit"
+            data-label="save"
+          ></button>
+          <button id="keepDrawingButton" type="button" data-label="keepDrawing"></button>
+        </div>
+        <p id="saveErrorText" class="error-text"></p>
+      </form>
+    </main>
+
+    <main id="endScreen" class="screen end-screen" hidden>
+      <img id="endImage" class="work-image" alt="" />
+      <h1 id="endTitleText"></h1>
+      <p><span data-label="thanks"></span> <span data-label="inArchive"></span></p>
+      <p data-label="machineNext"></p>
+      <div class="button-row">
+        <button id="closeButton" type="button" data-label="close"></button>
+      </div>
+    </main>
+
+    <script src="shared.js"></script>
+    <script>
+      "use strict";
+
+      const LABELS = {
+        en: {
+          yourPrompt: "Your prompt",
+          intro:
+            "Compose it with circles, squares and triangles, black on a white A3 sheet. The machine gets the same prompt.",
+          start: "Start drawing",
+          other: "Choose another prompt",
+          choose: "Choose a prompt",
+          back: "Back",
+          circle: "Circle",
+          square: "Square",
+          triangle: "Triangle",
+          black: "Black",
+          white: "White",
+          forward: "To front",
+          backward: "To back",
+          delete: "Delete",
+          undo: "Undo",
+          help: "Tap a shape on the left to add it. Drag a shape to move it. Selected: corner handle for size, top handle to slant, the handle above to turn. Shapes may run past the edge of the paper. White shows only on black.",
+          finish: "Finish",
+          titleQuestion: "Give your work a title",
+          words: "{n} of at most {max} words",
+          save: "Save to the archive",
+          keepDrawing: "Keep drawing",
+          notSaved: "Not saved. Please try again.",
+          thanks: "Thank you.",
+          inArchive: "Your work is in the archive.",
+          machineNext: "The machine works on the same prompt next. Watch it on the screens.",
+          close: "Close",
+        },
+        de: {
+          yourPrompt: "Deine Aufgabe",
+          intro:
+            "Gestalte sie mit Kreisen, Quadraten und Dreiecken, schwarz auf einem weißen A3-Blatt. Die Maschine bekommt dieselbe Aufgabe.",
+          start: "Zeichnen beginnen",
+          other: "Andere Aufgabe wählen",
+          choose: "Wähle eine Aufgabe",
+          back: "Zurück",
+          circle: "Kreis",
+          square: "Quadrat",
+          triangle: "Dreieck",
+          black: "Schwarz",
+          white: "Weiß",
+          forward: "Nach vorn",
+          backward: "Nach hinten",
+          delete: "Löschen",
+          undo: "Rückgängig",
+          help: "Tippe links auf eine Form, um sie hinzuzufügen. Ziehe eine Form, um sie zu bewegen. Ausgewählt: Ecke für die Größe, oben zum Neigen, darüber zum Drehen. Formen dürfen über den Rand des Blatts hinausragen. Weiß ist nur auf Schwarz sichtbar.",
+          finish: "Fertig",
+          titleQuestion: "Gib deinem Werk einen Titel",
+          words: "{n} von höchstens {max} Wörtern",
+          save: "Im Archiv speichern",
+          keepDrawing: "Weiterzeichnen",
+          notSaved: "Nicht gespeichert. Bitte noch einmal versuchen.",
+          thanks: "Danke.",
+          inArchive: "Dein Werk ist im Archiv.",
+          machineNext: "Die Maschine arbeitet als Nächstes an derselben Aufgabe. Schau ihr auf den Bildschirmen zu.",
+          close: "Schließen",
+        },
+      };
+
+      // Without a touch for this long, the station starts over for the next visitor.
+      const IDLE_MS = { choose: 90_000, draw: 180_000, title: 180_000, end: 90_000 };
+      // Grey room around the paper, in canvas units, to reach shapes past its edge.
+      const EDGE = 400;
+      const NEW_SHAPE_WIDTH = 800;
+      const HANDLE_PX = 22;
+      const ROTATE_HANDLE_PX = 60;
+      // Rotation snaps to multiples of 15° and skew to 0° within this many degrees.
+      const SNAP_DEGREES = 4;
+      // Where the corner and the top sit on each unit shape (the triangle on its centroid).
+      const CORNER_Y = { circle: 0.5, square: 0.5, triangle: 1 / 3 };
+      const TOP_Y = { circle: -0.5, square: -0.5, triangle: -2 / 3 };
+
+      const screens = {
+        start: document.querySelector("#startScreen"),
+        choose: document.querySelector("#chooseScreen"),
+        draw: document.querySelector("#drawScreen"),
+        title: document.querySelector("#titleScreen"),
+        end: document.querySelector("#endScreen"),
+      };
+      const editorSvg = document.querySelector("#editorSvg");
+      const ghostLayer = document.querySelector("#ghostLayer");
+      const shapeLayer = document.querySelector("#shapeLayer");
+      const handleLayer = document.querySelector("#handleLayer");
+      const titleInput = document.querySelector("#titleInput");
+      const saveButton = document.querySelector("#saveButton");
+      const saveErrorText = document.querySelector("#saveErrorText");
+      const wordCountText = document.querySelector("#wordCountText");
+
+      let language = "en";
+      let prompt = PROMPT_POOL[0];
+      let currentScreen = "start";
+      let shapes = [];
+      let history = [];
+      let selectedIndex = -1;
+      let editCount = 0;
+      let drawingStartedAt = 0;
+      let drag = null;
+      let idleTimer = 0;
+
+      // ---------- Geometry ----------
+
+      function toRadians(degrees) {
+        return (degrees * Math.PI) / 180;
+      }
+
+      function toDegrees(radians) {
+        return (radians * 180) / Math.PI;
+      }
+
+      function clamp(value, low, high) {
+        return Math.min(high, Math.max(low, value));
+      }
+
+      // A point on the sized shape (before skew and rotation) to canvas units.
+      function toCanvas(shape, localX, localY) {
+        const skewedX = localX + localY * Math.tan(toRadians(shape.skew));
+        const angle = toRadians(shape.rotation);
+        return {
+          x: shape.x + skewedX * Math.cos(angle) - localY * Math.sin(angle),
+          y: shape.y + skewedX * Math.sin(angle) + localY * Math.cos(angle),
+        };
+      }
+
+      // Canvas units to the shape's frame with rotation undone, skew kept.
+      function toUnrotated(shape, point) {
+        const angle = toRadians(-shape.rotation);
+        const dx = point.x - shape.x;
+        const dy = point.y - shape.y;
+        return {
+          x: dx * Math.cos(angle) - dy * Math.sin(angle),
+          y: dx * Math.sin(angle) + dy * Math.cos(angle),
+        };
+      }
+
+      function toLocal(shape, point) {
+        const unrotated = toUnrotated(shape, point);
+        return {
+          x: unrotated.x - unrotated.y * Math.tan(toRadians(shape.skew)),
+          y: unrotated.y,
+        };
+      }
+
+      // Clockwise from straight up, like the shapes' rotation.
+      function getAngle(shape, point) {
+        return toDegrees(Math.atan2(point.x - shape.x, shape.y - point.y));
+      }
+
+      function snapRotation(degrees) {
+        const nearest = Math.round(degrees / 15) * 15;
+        const snapped = Math.abs(degrees - nearest) <= SNAP_DEGREES ? nearest : Math.round(degrees);
+        return ((snapped % 360) + 360) % 360;
+      }
+
+      function getHandlePoints(shape, unit) {
+        const topY = shape.height * TOP_Y[shape.kind];
+        return {
+          size: toCanvas(shape, shape.width / 2, shape.height * CORNER_Y[shape.kind]),
+          skew: toCanvas(shape, 0, topY),
+          rotate: toCanvas(shape, 0, topY - ROTATE_HANDLE_PX * unit),
+        };
+      }
+
+      // The controls keep the rules: size range, skew limit, no mirroring.
+      // Position is free: shapes may leave the paper, only not the grey room around it.
+      function dragShape(shape, handle, start, point) {
+        if (handle === "move") {
+          return {
+            ...shape,
+            x: Math.round(clamp(shape.x + point.x - start.x, -EDGE, CANVAS_WIDTH + EDGE)),
+            y: Math.round(clamp(shape.y + point.y - start.y, -EDGE, CANVAS_HEIGHT + EDGE)),
+          };
+        }
+        if (handle === "size") {
+          const local = toLocal(shape, point);
+          return {
+            ...shape,
+            width: Math.round(clamp(2 * Math.abs(local.x), MIN_SIZE, MAX_SIZE)),
+            height: Math.round(
+              clamp(Math.abs(local.y / CORNER_Y[shape.kind]), MIN_SIZE, MAX_SIZE),
+            ),
+          };
+        }
+        if (handle === "skew") {
+          const unrotated = toUnrotated(shape, point);
+          const topY = shape.height * TOP_Y[shape.kind];
+          const skew = Math.round(toDegrees(Math.atan(unrotated.x / topY)));
+          return {
+            ...shape,
+            skew: Math.abs(skew) <= SNAP_DEGREES ? 0 : clamp(skew, -MAX_SKEW, MAX_SKEW),
+          };
+        }
+        return {
+          ...shape,
+          rotation: snapRotation(shape.rotation + getAngle(shape, point) - getAngle(shape, start)),
+        };
+      }
+
+      function countWords(text) {
+        return text.trim().split(/\s+/).filter(Boolean).length;
+      }
+
+      function hasBlackShape(shapes) {
+        return shapes.some((shape) => shape.fill === "black");
+      }
+
+      // ---------- Editor ----------
+
+      function getSvgPoint(event) {
+        const matrix = editorSvg.getScreenCTM().inverse();
+        return new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+      }
+
+      function createSvgElement(tagName, attributes) {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+        for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+        return element;
+      }
+
+      function sizeEditor() {
+        const viewBox = [-EDGE, -EDGE, CANVAS_WIDTH + 2 * EDGE, CANVAS_HEIGHT + 2 * EDGE];
+        editorSvg.setAttribute("viewBox", viewBox.join(" "));
+        for (const rect of [paperRect, paperClipRect]) {
+          rect.setAttribute("width", CANVAS_WIDTH);
+          rect.setAttribute("height", CANVAS_HEIGHT);
+        }
+      }
+
+      // The same markup as every saved work: renderSvg draws, the editor only tags the shapes.
+      function renderEditor() {
+        const work = new DOMParser().parseFromString(renderSvg(shapes), "image/svg+xml");
+        const elements = [...work.documentElement.children].slice(1);
+        elements.forEach((element, index) => (element.dataset.index = index));
+        ghostLayer.replaceChildren(...elements.map((element) => element.cloneNode()));
+        shapeLayer.replaceChildren(...elements);
+        handleLayer.replaceChildren();
+        const shape = shapes[selectedIndex];
+        if (!shape) return;
+        const outline = elements[selectedIndex].cloneNode();
+        outline.removeAttribute("data-index");
+        outline.setAttribute("class", "outline");
+        const unit = 1 / editorSvg.getScreenCTM().a;
+        const points = getHandlePoints(shape, unit);
+        const line = createSvgElement("line", {
+          class: "handle-line",
+          x1: points.skew.x,
+          y1: points.skew.y,
+          x2: points.rotate.x,
+          y2: points.rotate.y,
+        });
+        handleLayer.append(outline, line);
+        for (const [handle, point] of Object.entries(points)) {
+          handleLayer.append(
+            createSvgElement("circle", {
+              class: "handle",
+              "data-handle": handle,
+              cx: point.x,
+              cy: point.y,
+              r: HANDLE_PX * unit,
+            }),
+          );
+        }
+      }
+
+      function updateTools() {
+        const hasSelection = selectedIndex >= 0;
+        for (const button of document.querySelectorAll("[data-fill]")) {
+          button.disabled = !hasSelection;
+          button.setAttribute(
+            "aria-pressed",
+            String(hasSelection && shapes[selectedIndex].fill === button.dataset.fill),
+          );
+        }
+        forwardButton.disabled = !hasSelection || selectedIndex === shapes.length - 1;
+        backwardButton.disabled = !hasSelection || selectedIndex === 0;
+        deleteButton.disabled = !hasSelection;
+        undoButton.disabled = history.length === 0;
+        // An all-white work vanishes on the white paper.
+        finishButton.disabled = !hasBlackShape(shapes);
+      }
+
+      function editShapes(change) {
+        history.push(JSON.stringify(shapes));
+        change();
+        editCount += 1;
+        renderEditor();
+        updateTools();
+      }
+
+      function createShape(kind) {
+        return {
+          kind,
+          x: CANVAS_WIDTH / 2,
+          y: CANVAS_HEIGHT / 2,
+          width: NEW_SHAPE_WIDTH,
+          height:
+            kind === "triangle" ? Math.round(NEW_SHAPE_WIDTH * EQUILATERAL_RATIO) : NEW_SHAPE_WIDTH,
+          skew: 0,
+          rotation: 0,
+          fill: "black",
+        };
+      }
+
+      function swapShapes(index, otherIndex) {
+        [shapes[index], shapes[otherIndex]] = [shapes[otherIndex], shapes[index]];
+        selectedIndex = otherIndex;
+      }
+
+      function startDrag(event) {
+        if (drag) return;
+        const point = getSvgPoint(event);
+        const { handle, index } = event.target.dataset;
+        if (index !== undefined) selectedIndex = Number(index);
+        if (!handle && index === undefined) {
+          selectedIndex = -1;
+        } else {
+          drag = {
+            pointerId: event.pointerId,
+            handle: handle ?? "move",
+            start: point,
+            shape: { ...shapes[selectedIndex] },
+            before: JSON.stringify(shapes),
+          };
+          editorSvg.setPointerCapture(event.pointerId);
+        }
+        renderEditor();
+        updateTools();
+      }
+
+      function moveDrag(event) {
+        if (drag?.pointerId !== event.pointerId) return;
+        shapes[selectedIndex] = dragShape(drag.shape, drag.handle, drag.start, getSvgPoint(event));
+        renderEditor();
+      }
+
+      // One gesture is one edit, and one step of undo.
+      function endDrag(event) {
+        if (drag?.pointerId !== event.pointerId) return;
+        if (JSON.stringify(shapes) !== drag.before) {
+          history.push(drag.before);
+          editCount += 1;
+        }
+        drag = null;
+        updateTools();
+      }
+
+      // ---------- Screens ----------
+
+      function getLabel(key) {
+        return LABELS[language][key];
+      }
+
+      function showLanguage() {
+        document.documentElement.lang = language;
+        for (const element of document.querySelectorAll("[data-label]")) {
+          element.textContent = getLabel(element.dataset.label);
+        }
+        englishButton.setAttribute("aria-pressed", String(language === "en"));
+        germanButton.setAttribute("aria-pressed", String(language === "de"));
+        startPromptText.textContent = prompt[language];
+        drawPromptText.textContent = prompt[language];
+        showChooseList();
+        showWordCount();
+      }
+
+      function showChooseList() {
+        chooseList.replaceChildren();
+        const categories = [...new Set(PROMPT_POOL.map((candidate) => candidate.category))];
+        for (const category of categories) {
+          appendElement(
+            chooseList,
+            "h2",
+            language === "de" ? CATEGORY_NAMES_DE[category] : category,
+          );
+          const row = appendElement(chooseList, "div", "", "button-row");
+          for (const candidate of PROMPT_POOL.filter((item) => item.category === category)) {
+            const button = appendElement(row, "button", getPromptLabel(candidate[language]));
+            button.type = "button";
+            button.addEventListener("click", () => {
+              prompt = candidate;
+              startDrawing();
+            });
+          }
+        }
+      }
+
+      function showScreen(name) {
+        currentScreen = name;
+        for (const [screenName, screen] of Object.entries(screens)) {
+          screen.hidden = screenName !== name;
+        }
+        restartIdleTimer();
+      }
+
+      function restartIdleTimer() {
+        clearTimeout(idleTimer);
+        if (IDLE_MS[currentScreen]) idleTimer = setTimeout(resetStation, IDLE_MS[currentScreen]);
+      }
+
+      // The prompt with the fewest human works, so every prompt gets human answers.
+      async function pickPrompt() {
+        let works = [];
+        try {
+          const response = await fetch("/works");
+          if (response.ok) works = await response.json();
+        } catch {
+          // Without the server any prompt will do; saving will say it failed.
+        }
+        const counts = new Map(PROMPT_POOL.map((candidate) => [candidate.id, 0]));
+        for (const work of works) {
+          if (work.author === "human" && counts.has(work.promptId)) {
+            counts.set(work.promptId, counts.get(work.promptId) + 1);
+          }
+        }
+        const fewest = Math.min(...counts.values());
+        const candidates = PROMPT_POOL.filter((candidate) => counts.get(candidate.id) === fewest);
+        return candidates[Math.floor(Math.random() * candidates.length)];
+      }
+
+      async function resetStation() {
+        language = "en";
+        prompt = await pickPrompt();
+        showLanguage();
+        showScreen("start");
+      }
+
+      function startDrawing() {
+        shapes = [];
+        history = [];
+        selectedIndex = -1;
+        editCount = 0;
+        drawingStartedAt = Date.now();
+        showLanguage();
+        // The person's prompt becomes the machine's next one; the studio may be closed, that is fine.
+        fetch("/next-prompt", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ promptId: prompt.id }),
+        }).catch(() => {});
+        showScreen("draw");
+        renderEditor();
+        updateTools();
+      }
+
+      function getWorkUrl() {
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderSvg(shapes))}`;
+      }
+
+      function showWordCount() {
+        const count = countWords(titleInput.value);
+        wordCountText.textContent = getLabel("words")
+          .replace("{n}", count)
+          .replace("{max}", MAX_TITLE_WORDS);
+        saveButton.disabled = count === 0 || count > MAX_TITLE_WORDS;
+      }
+
+      function showTitleScreen() {
+        selectedIndex = -1;
+        titleImage.src = getWorkUrl();
+        saveErrorText.textContent = "";
+        showWordCount();
+        showScreen("title");
+        titleInput.focus();
+      }
+
+      async function saveWork(event) {
+        event.preventDefault();
+        if (saveButton.disabled) return;
+        saveButton.disabled = true;
+        saveErrorText.textContent = "";
+        try {
+          const response = await fetch("/works", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              author: "human",
+              promptId: prompt.id,
+              language,
+              title: titleInput.value.trim(),
+              shapes,
+              durationSeconds: Math.round((Date.now() - drawingStartedAt) / 1000),
+              editCount,
+            }),
+          });
+          if (!response.ok) throw new Error(`server answered ${response.status}`);
+          endImage.src = getWorkUrl();
+          endTitleText.textContent = titleInput.value.trim();
+          titleInput.value = "";
+          showScreen("end");
+        } catch (error) {
+          saveErrorText.textContent = getLabel("notSaved");
+          console.error(error);
+        }
+        showWordCount();
+      }
+
+      // ---------- Self-check ----------
+
+      function runSelfCheck() {
+        const shape = {
+          kind: "triangle",
+          x: 1000,
+          y: 2000,
+          width: 700,
+          height: 500,
+          skew: -30,
+          rotation: 130,
+          fill: "black",
+        };
+        const near = (a, b) => Math.abs(a - b) < 1;
+        const points = getHandlePoints(shape, 1);
+        const local = toLocal(shape, toCanvas(shape, 120, -80));
+        const sized = dragShape(shape, "size", points.size, points.size);
+        const skewed = dragShape(shape, "skew", points.skew, points.skew);
+        // A quarter turn clockwise around the centre, y pointing down.
+        const quarterTurn = (point) => ({
+          x: shape.x - (point.y - shape.y),
+          y: shape.y + (point.x - shape.x),
+        });
+        const turned = dragShape(shape, "rotate", points.rotate, quarterTurn(points.rotate));
+        const checks = [
+          ["local point round trip", near(local.x, 120) && near(local.y, -80)],
+          ["size handle keeps size", sized.width === 700 && sized.height === 500],
+          ["skew handle keeps skew", skewed.skew === -30],
+          ["a quarter turn adds 90°", turned.rotation === 220],
+          ["rotation snaps to 15°", snapRotation(43) === 45 && snapRotation(37) === 37],
+          ["rotation wraps", snapRotation(-90) === 270],
+          [
+            "size stays in range",
+            dragShape(shape, "size", points.size, { x: shape.x, y: shape.y }).width === MIN_SIZE,
+          ],
+          [
+            "skew stays in range",
+            Math.abs(dragShape(shape, "skew", points.skew, toCanvas(shape, 5000, -250)).skew) ===
+              MAX_SKEW,
+          ],
+          ["words are counted", countWords("  two   words ") === 2],
+          ["white alone is not a work", !hasBlackShape([{ ...shape, fill: "white" }])],
+        ];
+        const failed = checks.find(([, isPassed]) => !isPassed);
+        const text = failed ? `Self-check failed: ${failed[0]}.` : "Self-check passed.";
+        appendElement(document.body, "p", text, "self-check-text");
+      }
+
+      // ---------- Start ----------
+
+      englishButton.addEventListener("click", () => {
+        language = "en";
+        showLanguage();
+      });
+      germanButton.addEventListener("click", () => {
+        language = "de";
+        showLanguage();
+      });
+      startButton.addEventListener("click", startDrawing);
+      otherPromptButton.addEventListener("click", () => showScreen("choose"));
+      chooseBackButton.addEventListener("click", () => showScreen("start"));
+      for (const button of document.querySelectorAll("[data-add]")) {
+        button.addEventListener("click", () =>
+          editShapes(() => {
+            shapes.push(createShape(button.dataset.add));
+            selectedIndex = shapes.length - 1;
+          }),
+        );
+      }
+      for (const button of document.querySelectorAll("[data-fill]")) {
+        button.addEventListener("click", () => {
+          if (shapes[selectedIndex].fill === button.dataset.fill) return;
+          editShapes(() => (shapes[selectedIndex].fill = button.dataset.fill));
+        });
+      }
+      forwardButton.addEventListener("click", () =>
+        editShapes(() => swapShapes(selectedIndex, selectedIndex + 1)),
+      );
+      backwardButton.addEventListener("click", () =>
+        editShapes(() => swapShapes(selectedIndex, selectedIndex - 1)),
+      );
+      deleteButton.addEventListener("click", () =>
+        editShapes(() => {
+          shapes.splice(selectedIndex, 1);
+          selectedIndex = -1;
+        }),
+      );
+      // Undo is logged as an edit too: editCount counts every change of mind.
+      undoButton.addEventListener("click", () => {
+        shapes = JSON.parse(history.pop());
+        selectedIndex = -1;
+        editCount += 1;
+        renderEditor();
+        updateTools();
+      });
+      finishButton.addEventListener("click", showTitleScreen);
+      keepDrawingButton.addEventListener("click", () => {
+        showScreen("draw");
+        renderEditor();
+        updateTools();
+      });
+      titleInput.addEventListener("input", showWordCount);
+      titleForm.addEventListener("submit", saveWork);
+      closeButton.addEventListener("click", resetStation);
+      editorSvg.addEventListener("pointerdown", startDrag);
+      editorSvg.addEventListener("pointermove", moveDrag);
+      editorSvg.addEventListener("pointerup", endDrag);
+      editorSvg.addEventListener("pointercancel", endDrag);
+      // Handles keep their size on screen when the window changes.
+      window.addEventListener("resize", () => {
+        if (currentScreen === "draw") renderEditor();
+      });
+      document.addEventListener("pointerdown", restartIdleTimer);
+      document.addEventListener("keydown", restartIdleTimer);
+
+      sizeEditor();
+      resetStation();
+      if (location.hash === "#selfcheck") runSelfCheck();
+    </script>
+  </body>
+</html>
