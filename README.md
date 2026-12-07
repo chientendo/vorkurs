@@ -20,7 +20,7 @@ learns where its taste differs.
 
 ```sh
 cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/vorkurs"
-python3 -m http.server 8080
+python3 server.py
 ```
 
 Or double-click `start.command` in Finder: it starts the same server and

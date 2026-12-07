@@ -14,7 +14,7 @@ agents alike.
 
 ```sh
 cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/vorkurs"
-python3 -m http.server 8080
+python3 server.py
 ```
 
 Or double-click `start.command` in Finder: it starts the same server and
@@ -46,7 +46,8 @@ wins over the default: use "Reset config" to get the default back.
 | `agents/maker.md` | System prompt of the Maker. |
 | `agents/critic.md` | System prompt of the Critic. |
 | `assets/SpaceGrotesk-*.ttf` | Page font on `main`, unused on this branch (SIL OFL, see `assets/OFL.txt`). |
-| `start.command` | Double-click in Finder: serves this folder on port 8080 and opens the page. |
+| `server.py` | Serves this folder on port 8080 and holds the visitors' next prompt (`/next-prompt`). Python standard library only. |
+| `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
 
 `{{NAME}}` in an agent file is replaced with the constant of the same name
@@ -301,6 +302,16 @@ the operator console.
 - The next prompt is the visitors' choice waiting in **Up next** (one slot; a
   later choice replaces it), otherwise one the machine picks at random from
   the pool. Up next stands on the Maker stage.
+- **Visitors choose on an iPad:** it opens `http://<mac name>:8080/#choose`
+  (the name `server.py` prints at start), a page of large buttons, one per
+  prompt in the pool. A tap posts the prompt id to `server.py`; the studio
+  asks every 3 s and puts a new choice into Up next. Only ids from
+  `PROMPT_POOL` count; a choice made before the studio opened is ignored. If
+  the post fails, the iPad says so.
+- For the exhibition, connect the iPad by cable (USB-C Ethernet adapter) or
+  through an offline Wi-Fi router of its own, and lock it to the page with
+  Guided Access. Plain `python3 -m http.server` still serves the studio, but
+  without `/next-prompt` nobody can choose.
 - `run.promptSource` records who chose the prompt: `"studio"`, `"visitor"` or
   `"machine"`.
 - Stop ends the current run (best-of, as always); the loop goes on after the

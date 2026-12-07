@@ -423,6 +423,51 @@
       body.is-show > :not(.show, dialog) {
         display: none;
       }
+      /* The iPad page: large buttons, nothing else. */
+      .choose {
+        display: none;
+      }
+      body.is-choose > :not(.choose) {
+        display: none;
+      }
+      body.is-choose .choose {
+        display: block;
+      }
+      .choose h1 {
+        font-size: 28px;
+      }
+      .choose h2 {
+        margin: 24px 0 8px;
+        font-size: 16px;
+        color: var(--secondary);
+      }
+      .choose-buttons {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 8px;
+      }
+      .choose-buttons button {
+        padding: 16px;
+        font-size: 18px;
+        text-align: left;
+        white-space: normal;
+      }
+      .choose-buttons button::before,
+      .choose-buttons button::after {
+        content: none;
+      }
+      .choose-status {
+        position: sticky;
+        bottom: 0;
+        margin: 16px 0 0;
+        padding: 16px;
+        font-size: 20px;
+        background: #000;
+        color: #fff;
+      }
+      .choose-status:empty {
+        display: none;
+      }
       body.is-show .show {
         display: flex;
         height: 100vh;
@@ -690,6 +735,13 @@
       </section>
     </main>
 
+    <!-- #choose, for the iPad: visitors pick the next prompt. -->
+    <main class="choose" id="chooseElement">
+      <h1 id="chooseHeading"></h1>
+      <div id="chooseArea"></div>
+      <p class="choose-status" id="chooseStatusText" role="status"></p>
+    </main>
+
     <dialog id="draftDialog">
       <div class="viewer">
         <div class="viewer-work" id="viewerWork"></div>
@@ -771,6 +823,8 @@
         steer: "steer",
         newConcept: "new concept",
         final: "Final",
+        choose: "Choose what the machine works on next",
+        notSent: "Not sent. Please try again.",
       };
 
       // Filled into {{NAME}} placeholders in agents/*.md and saved with every run.
@@ -915,6 +969,9 @@
       const bestText = document.querySelector("#bestText");
       const criticLabelText = document.querySelector("#criticLabelText");
       const showChannel = new BroadcastChannel("vorkurs-show");
+      const chooseHeading = document.querySelector("#chooseHeading");
+      const chooseArea = document.querySelector("#chooseArea");
+      const chooseStatusText = document.querySelector("#chooseStatusText");
       const draftDialog = document.querySelector("#draftDialog");
       const viewerWork = document.querySelector("#viewerWork");
       const viewerHeading = document.querySelector("#viewerHeading");
@@ -936,6 +993,8 @@
       // The visitors' choice, waiting for the next run; a later choice replaces it.
       let upNextPrompt = null;
       let isLoopWaiting = false;
+      // The server's choice counter as last seen; -1 until the first answer.
+      let lastChoiceNumber = -1;
       let lastShowSeenAt = 0;
 
       // ---------- Reading model output ----------
@@ -1868,6 +1927,61 @@
           isLoopWaiting = true;
         }
         isLoopWaiting = false;
+      }
+
+      // The iPad's choice comes through server.py; http.server has none.
+      async function pollNextPrompt() {
+        try {
+          const response = await fetch("next-prompt", { cache: "no-store" });
+          if (!response.ok) return;
+          const { number, promptId } = await response.json();
+          if (number <= lastChoiceNumber) return;
+          // A choice made before this page opened is old news.
+          const isFirstAnswer = lastChoiceNumber < 0;
+          lastChoiceNumber = number;
+          const prompt = PROMPT_POOL.find((entry) => entry.id === promptId);
+          if (prompt && !isFirstAnswer) setUpNext(prompt);
+        } catch {
+          // A network hiccup: the next poll tries again.
+        }
+      }
+
+      function showChoosePage() {
+        document.body.classList.add("is-choose");
+        chooseHeading.textContent = SHOW_LABELS.choose;
+        chooseArea.replaceChildren();
+        const categories = new Set(PROMPT_POOL.map((prompt) => prompt.category));
+        for (const category of categories) {
+          appendElement(chooseArea, "h2", category);
+          const buttons = appendElement(chooseArea, "div");
+          buttons.className = "choose-buttons";
+          const prompts = PROMPT_POOL.filter(
+            (entry) => entry.category === category,
+          );
+          for (const prompt of prompts) {
+            const button = appendElement(buttons, "button", prompt.en);
+            button.type = "button";
+            button.addEventListener("click", () => choosePrompt(prompt));
+          }
+        }
+      }
+
+      async function choosePrompt(prompt) {
+        try {
+          const response = await fetch("next-prompt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ promptId: prompt.id }),
+          });
+          if (!response.ok) throw new Error(String(response.status));
+          chooseStatusText.textContent = `${SHOW_LABELS.upNext}: ${prompt.en}`;
+        } catch {
+          chooseStatusText.textContent = SHOW_LABELS.notSent;
+        }
+        clearTimeout(choosePrompt.timer);
+        choosePrompt.timer = setTimeout(() => {
+          chooseStatusText.textContent = "";
+        }, 8000);
       }
 
       // ---------- Voices ----------
@@ -2936,6 +3050,10 @@
           canvas.toBlob((blob) => downloadBlob(`${getDraftFileStem(viewerDraft)}.png`, blob));
         });
 
+        if (location.hash === "#choose") {
+          showChoosePage();
+          return;
+        }
         // #show or #show=maker: a pure display that draws what the studio sends.
         const showMatch = location.hash.match(/^#show(?:=(ideator|maker|critic))?$/);
         if (showMatch) {
@@ -2955,6 +3073,8 @@
             showChannel.postMessage({ type: "state", state: showState });
           });
           showButton.addEventListener("click", () => setShowMode(true));
+          pollNextPrompt();
+          setInterval(pollNextPrompt, 3000);
           // Escape leaves the show view in the studio window; show windows have nothing else.
           document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && document.body.classList.contains("is-show")) setShowMode(false);
