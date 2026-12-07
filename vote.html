@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, user-scalable=no"
+    />
+    <title>VORKURS · voting station</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .vote-screen {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        gap: 1rem;
+        height: 100dvh;
+        box-sizing: border-box;
+        padding: 1.5rem 2rem;
+      }
+      .vote-header {
+        padding-right: 8rem;
+      }
+      .prompt-text {
+        color: var(--secondary);
+      }
+      .question-text {
+        font-size: 2.2rem;
+        line-height: 1.1;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2rem;
+        min-height: 0;
+      }
+      .work {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.5rem;
+        min-height: 0;
+      }
+      .work .work-image {
+        flex: 1;
+        min-height: 0;
+        max-width: 100%;
+        object-fit: contain;
+      }
+      .work-letter {
+        font-size: 1.4rem;
+        font-weight: 700;
+      }
+      .work-title {
+        font-size: 1.3rem;
+        font-weight: 500;
+        text-align: center;
+      }
+      .work-origin {
+        min-height: 2.8em;
+        text-align: center;
+        font-size: 0.9rem;
+      }
+      .work-origin strong {
+        display: block;
+        font-size: 1.3rem;
+        font-weight: 700;
+      }
+      .answer-row {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        gap: 1rem;
+        align-items: center;
+      }
+      .answer-row button {
+        font-size: 1.4rem;
+      }
+      .reveal-row {
+        display: flex;
+        gap: 1rem;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .result-text {
+        font-size: 1.4rem;
+        font-weight: 500;
+      }
+      .skip-button {
+        position: fixed;
+        top: 4.5rem;
+        right: 1rem;
+      }
+      .empty-screen {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100dvh;
+        padding: 2rem;
+        text-align: center;
+      }
+      .self-check-text {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        margin: 0;
+        padding: 0.5rem 1rem;
+        background: #000;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body class="station">
+    <div class="language-switch">
+      <button id="englishButton" type="button" aria-pressed="true">EN</button>
+      <button id="germanButton" type="button" aria-pressed="false">DE</button>
+    </div>
+
+    <main id="voteScreen" class="vote-screen" hidden>
+      <header class="vote-header">
+        <p id="promptText" class="prompt-text"></p>
+        <h1 id="questionText" class="question-text"></h1>
+      </header>
+      <div class="pair">
+        <section class="work">
+          <span class="work-letter">A</span>
+          <img id="imageA" class="work-image" alt="" />
+          <span id="titleA" class="work-title"></span>
+          <span id="originA" class="work-origin"></span>
+        </section>
+        <section class="work">
+          <span class="work-letter">B</span>
+          <img id="imageB" class="work-image" alt="" />
+          <span id="titleB" class="work-title"></span>
+          <span id="originB" class="work-origin"></span>
+        </section>
+      </div>
+      <div id="answerRow" class="answer-row">
+        <button type="button" data-answer="a">A</button>
+        <button id="middleButton" type="button" data-answer="middle"></button>
+        <button type="button" data-answer="b">B</button>
+      </div>
+      <div id="revealRow" class="reveal-row" hidden>
+        <p id="resultText" class="result-text"></p>
+        <button
+          id="nextButton"
+          class="is-primary"
+          type="button"
+          data-label="next"
+        ></button>
+      </div>
+      <button
+        id="skipButton"
+        class="skip-button"
+        type="button"
+        data-label="skip"
+      ></button>
+    </main>
+
+    <main id="emptyScreen" class="empty-screen" hidden>
+      <p id="emptyText" data-label="empty"></p>
+    </main>
+
+    <script src="shared.js"></script>
+    <script>
+      "use strict";
+
+      const LABELS = {
+        en: {
+          creative: "Which is more creative?",
+          author: "Which one is from the AI?",
+          equal: "Equal",
+          unknown: "Don't know",
+          human: "Human",
+          machine: "AI",
+          reached: "final after {n} attempts: the Critic scored it 95 or more",
+          bestOf: "final after {n} attempts: the best one, stopped by hand",
+          drawn: "drawn at the design station",
+          right: "Right.",
+          wrong: "Not quite.",
+          noGuess: "Now you know.",
+          notSaved: "Your vote was not saved.",
+          next: "Next pair",
+          skip: "Skip",
+          empty: "No pairs to vote on yet. Draw a work at the design station.",
+        },
+        de: {
+          creative: "Welches ist kreativer?",
+          author: "Welches stammt von der KI?",
+          equal: "Gleich",
+          unknown: "Weiß nicht",
+          human: "Mensch",
+          machine: "KI",
+          reached: "Ergebnis nach {n} Versuchen: der Critic gab 95 oder mehr",
+          bestOf: "Ergebnis nach {n} Versuchen: der beste, von Hand gestoppt",
+          drawn: "an der Zeichenstation gezeichnet",
+          right: "Richtig.",
+          wrong: "Nicht ganz.",
+          noGuess: "Jetzt weißt du es.",
+          notSaved: "Deine Stimme wurde nicht gespeichert.",
+          next: "Nächstes Paar",
+          skip: "Überspringen",
+          empty: "Noch keine Paare zum Abstimmen. Zeichne ein Werk an der Zeichenstation.",
+        },
+      };
+
+      // Without a touch for this long, a half-answered pair gives way to a new one.
+      const IDLE_MS = { question: 90_000, reveal: 30_000 };
+      const EMPTY_RETRY_MS = 10_000;
+
+      let language = "en";
+      // pair: { works: [a, b], promptId }; step: "creative", "author" or "reveal".
+      let pair = null;
+      let step = "creative";
+      let creativeAnswer = null;
+      let guessAnswer = null;
+      let lastPairKey = "";
+      let idleTimer = 0;
+
+      // ---------- Pairing ----------
+
+      function countVotes(votes) {
+        const counts = new Map();
+        for (const vote of votes) {
+          for (const workId of vote.workIds) counts.set(workId, (counts.get(workId) ?? 0) + 1);
+        }
+        return counts;
+      }
+
+      function getPairKey(works) {
+        return works
+          .map((work) => work.id)
+          .sort()
+          .join("+");
+      }
+
+      // One human and one machine work on the same prompt; the least-voted pair first,
+      // never the same pair twice in a row unless it is the only one. Random A/B order.
+      function pickPair(works, votes, previousKey, random = Math.random) {
+        const counts = countVotes(votes);
+        const pairs = [];
+        for (const human of works.filter((work) => work.author === "human")) {
+          for (const machine of works.filter((work) => work.author === "machine")) {
+            if (human.promptId !== machine.promptId) continue;
+            const voteCount = (counts.get(human.id) ?? 0) + (counts.get(machine.id) ?? 0);
+            pairs.push({ works: [human, machine], voteCount });
+          }
+        }
+        const fresh = pairs.filter((candidate) => getPairKey(candidate.works) !== previousKey);
+        const pool = fresh.length > 0 ? fresh : pairs;
+        if (pool.length === 0) return null;
+        const fewest = Math.min(...pool.map((candidate) => candidate.voteCount));
+        const candidates = pool.filter((candidate) => candidate.voteCount === fewest);
+        const chosen = candidates[Math.floor(random() * candidates.length)];
+        const ordered = random() < 0.5 ? chosen.works : [...chosen.works].reverse();
+        return { works: ordered, promptId: ordered[0].promptId };
+      }
+
+      // ---------- Screens ----------
+
+      function getLabel(key) {
+        return LABELS[language][key];
+      }
+
+      function getWorkUrl(work) {
+        const { shapes } = readComposition({ shapes: work.shapes, title: work.title });
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderSvg(shapes))}`;
+      }
+
+      function describeOrigin(work) {
+        if (work.author === "human") return [getLabel("human"), getLabel("drawn")];
+        const isReached = work.run?.selection === "reached the threshold";
+        const detail = getLabel(isReached ? "reached" : "bestOf").replace(
+          "{n}",
+          work.run?.attemptCount ?? "?",
+        );
+        return [getLabel("machine"), detail];
+      }
+
+      function showPair() {
+        document.documentElement.lang = language;
+        englishButton.setAttribute("aria-pressed", String(language === "en"));
+        germanButton.setAttribute("aria-pressed", String(language === "de"));
+        for (const element of document.querySelectorAll("[data-label]")) {
+          element.textContent = getLabel(element.dataset.label);
+        }
+        voteScreen.hidden = !pair;
+        emptyScreen.hidden = Boolean(pair);
+        if (!pair) return;
+        const prompt = PROMPT_POOL.find((candidate) => candidate.id === pair.promptId);
+        promptText.textContent = prompt ? prompt[language] : pair.promptId;
+        questionText.textContent = getLabel(step === "creative" ? "creative" : "author");
+        middleButton.textContent = getLabel(step === "creative" ? "equal" : "unknown");
+        const [workA, workB] = pair.works;
+        imageA.src = getWorkUrl(workA);
+        imageB.src = getWorkUrl(workB);
+        // Titles always show: they are part of the work, for human and machine alike.
+        titleA.textContent = workA.title;
+        titleB.textContent = workB.title;
+        const isReveal = step === "reveal";
+        for (const [element, work] of [
+          [originA, workA],
+          [originB, workB],
+        ]) {
+          element.replaceChildren();
+          if (!isReveal) continue;
+          const [origin, detail] = describeOrigin(work);
+          appendElement(element, "strong", origin);
+          appendElement(element, "span", detail);
+        }
+        answerRow.hidden = isReveal;
+        revealRow.hidden = !isReveal;
+        skipButton.hidden = isReveal;
+        if (isReveal) showResult();
+      }
+
+      function showResult() {
+        if (resultText.dataset.error) return;
+        const machineLetter = pair.works[0].author === "machine" ? "a" : "b";
+        if (guessAnswer === "unknown") resultText.textContent = getLabel("noGuess");
+        else resultText.textContent = getLabel(guessAnswer === machineLetter ? "right" : "wrong");
+      }
+
+      function restartIdleTimer() {
+        clearTimeout(idleTimer);
+        if (!pair) return;
+        idleTimer = setTimeout(
+          () => loadPair(true),
+          step === "reveal" ? IDLE_MS.reveal : IDLE_MS.question,
+        );
+      }
+
+      async function fetchJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`${url}: server answered ${response.status}`);
+        return response.json();
+      }
+
+      // A new visitor (after the idle time) starts in English again.
+      async function loadPair(isNewVisitor = false) {
+        let works = [];
+        let votes = [];
+        try {
+          [works, votes] = await Promise.all([fetchJson("/works"), fetchJson("/votes")]);
+        } catch (error) {
+          console.error(error);
+        }
+        pair = pickPair(works, votes, lastPairKey);
+        if (pair) lastPairKey = getPairKey(pair.works);
+        step = "creative";
+        creativeAnswer = null;
+        guessAnswer = null;
+        delete resultText.dataset.error;
+        if (isNewVisitor) language = "en";
+        showPair();
+        clearTimeout(idleTimer);
+        if (pair) restartIdleTimer();
+        else idleTimer = setTimeout(loadPair, EMPTY_RETRY_MS);
+      }
+
+      async function answer(choice) {
+        if (step === "creative") {
+          creativeAnswer = choice === "middle" ? "equal" : choice;
+          step = "author";
+          showPair();
+          return;
+        }
+        guessAnswer = choice === "middle" ? "unknown" : choice;
+        step = "reveal";
+        showPair();
+        try {
+          const response = await fetch("/votes", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              workIds: pair.works.map((work) => work.id),
+              creative: creativeAnswer,
+              guess: guessAnswer,
+              language,
+            }),
+          });
+          if (!response.ok) throw new Error(`server answered ${response.status}`);
+        } catch (error) {
+          console.error(error);
+          resultText.dataset.error = "true";
+          resultText.textContent = getLabel("notSaved");
+        }
+      }
+
+      // ---------- Self-check ----------
+
+      function runSelfCheck() {
+        const work = (id, author, promptId) => ({ id, author, promptId });
+        const works = [
+          work("h1", "human", "calm"),
+          work("h2", "human", "calm"),
+          work("m1", "machine", "calm"),
+          work("h3", "human", "order"),
+        ];
+        const votes = [{ workIds: ["h1", "m1"] }];
+        const first = pickPair(works, votes, "", () => 0);
+        const only = pickPair(works.slice(1, 3), [], "h2+m1", () => 0);
+        const checks = [
+          ["least-voted pair first", getPairKey(first.works) === "h2+m1"],
+          ["pairs share the prompt", first.promptId === "calm"],
+          ["no pair without a machine work", pickPair([works[3]], [], "") === null],
+          ["the only pair may repeat", getPairKey(only.works) === "h2+m1"],
+          [
+            "the same pair is not shown twice in a row",
+            getPairKey(pickPair(works, [], "h1+m1", () => 0).works) === "h2+m1",
+          ],
+          ["A/B order can flip", pickPair(works, votes, "", () => 0.9).works[0].id === "m1"],
+        ];
+        const failed = checks.find(([, isPassed]) => !isPassed);
+        const text = failed ? `Self-check failed: ${failed[0]}.` : "Self-check passed.";
+        appendElement(document.body, "p", text, "self-check-text");
+      }
+
+      // ---------- Start ----------
+
+      englishButton.addEventListener("click", () => {
+        language = "en";
+        showPair();
+      });
+      germanButton.addEventListener("click", () => {
+        language = "de";
+        showPair();
+      });
+      for (const button of document.querySelectorAll("[data-answer]")) {
+        button.addEventListener("click", () => answer(button.dataset.answer));
+      }
+      nextButton.addEventListener("click", () => loadPair());
+      skipButton.addEventListener("click", () => loadPair());
+      document.addEventListener("pointerdown", restartIdleTimer);
+
+      loadPair();
+      if (location.hash === "#selfcheck") runSelfCheck();
+    </script>
+  </body>
+</html>
