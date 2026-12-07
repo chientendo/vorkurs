@@ -264,6 +264,35 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 - Before anything happens, each panel says in one muted line what its agent
   does.
 
+### Show view
+
+For the exhibition: one vertical screen per agent, readable from a distance.
+The page as described above is the **studio view**: it runs the loop and is
+the operator console.
+
+- **Show view** in the control bar turns the studio window into the show;
+  `Escape` returns. `#show` opens a window that only displays all three
+  **stages** side by side; `#show=ideator`, `#show=maker`, `#show=critic`
+  open one stage alone, for one screen each.
+- The studio window owns the show state and sends it to every show window on
+  the same computer through `BroadcastChannel("vorkurs-show")`. A show window
+  greets every 2 s and gets the current state back; it has no controls.
+- **Ideator stage:** one key thought at a time, then the approach names, the
+  chosen one stays. A rescue shows "steer" or "new concept" with the name.
+- **Maker stage:** the newest work and title; "Attempt n · time since the run
+  started"; a field of thumbnails of every visible attempt that shrinks as it
+  fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns).
+- **Critic stage:** the newest `promptScore`, very large, and the best of the
+  run.
+- Each stage has the prompt on top and the agent's `say` as a subtitle at the
+  bottom. The working, speaking or presenting stage is bright, the others
+  dimmed; a thinking stage's header turns black with "thinking · m:ss".
+- **Pace:** stage steps and subtitles join the speech queue; each stays for
+  its reading time (2.5 words per second, at least 3 s), and `callModel`
+  waits for the queue. This pacing applies only while a show is open, so the
+  studio alone runs at full speed. The Ideator still writes everything; the
+  stage shows only `* ` thoughts and names.
+
 ### Attempt posters and the viewer
 
 - Each attempt is a poster: the image, attempt number, title, `promptScore` and
@@ -412,6 +441,9 @@ tables for anything with columns.
 | **control bar** | The row of controls at the top of the page. | toolbar, menu |
 | **run strip** | The full-width line under the control bar: where the run stands and which agent works. | status bar, header |
 | **panel** | One agent's column: newest record on top, history below. | window, pane, column |
+| **studio view** | The page with control bar, run strip and panels: runs the loop. | admin, dashboard |
+| **show view** | The exhibition display: one stage per agent, fed by the studio. | presentation, kiosk |
+| **stage** | One agent's area in the show view: prompt, its current step, subtitle. | screen (that is the hardware), slide |
 | **poster** | The grid block for one draft: image, attempt number, title, score, feedback and a View button. | card, tile, preview |
 | **viewer** | The modal with one draft large, its `analysis`, and Save SVG / Save PNG. | lightbox, popup, modal |
 | **attempt** | The number of a draft within the run, from 1. | round, step, try |

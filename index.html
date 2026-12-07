@@ -413,6 +413,152 @@
           border-top: 1px solid #000;
         }
       }
+      /* Show view: big type for a vertical screen, sized by the stage itself. */
+      .show {
+        display: none;
+      }
+      body.is-show {
+        padding: 0;
+      }
+      body.is-show > :not(.show, dialog) {
+        display: none;
+      }
+      body.is-show .show {
+        display: flex;
+        height: 100vh;
+      }
+      .stage {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        container-type: size;
+        border-right: 1px solid #000;
+        background: #fff;
+        opacity: 0.35;
+        transition: opacity 400ms ease;
+      }
+      .stage[hidden] {
+        display: none;
+      }
+      .stage.is-active {
+        opacity: 1;
+      }
+      .stage-header {
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 1cqh 2cqw;
+        font-size: 2.4cqh;
+        border-bottom: 1px solid #000;
+        transition:
+          background-color 160ms ease,
+          color 160ms ease;
+      }
+      .stage.is-thinking .stage-header {
+        background: #000;
+        color: #fff;
+      }
+      .stage-prompt,
+      .stage-label {
+        margin: 0;
+        padding: 1cqh 3cqw 0;
+        font-size: 2cqh;
+        color: var(--secondary);
+      }
+      .stage-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 1.5cqh;
+        padding: 2cqh 3cqw;
+        overflow: hidden;
+      }
+      .stage-body p {
+        margin: 0;
+      }
+      .stage-thought {
+        font-size: 4.2cqh;
+        line-height: 1.3;
+      }
+      .stage-word {
+        font-size: 7cqh;
+        line-height: 1.1;
+      }
+      .stage-approaches {
+        margin: 0;
+        padding-left: 1.4em;
+        font-size: 3.4cqh;
+        line-height: 1.5;
+      }
+      .stage-approaches li {
+        transition: opacity 400ms ease;
+      }
+      .stage-approaches .is-dropped {
+        opacity: 0.2;
+      }
+      .stage-approaches .is-chosen {
+        font-weight: bold;
+      }
+      .stage-work {
+        min-height: 0;
+        flex: 1;
+        display: flex;
+        justify-content: center;
+      }
+      .stage-work svg {
+        height: 100%;
+        width: auto;
+        max-width: 100%;
+        border: 1px solid #000;
+      }
+      .stage-title {
+        text-align: center;
+        font-size: 3cqh;
+      }
+      .stage-count {
+        text-align: center;
+        font-size: 3.4cqh;
+      }
+      .stage-thumbnails {
+        flex: none;
+        height: 16cqh;
+        display: grid;
+        align-content: end;
+        gap: 2px;
+      }
+      .stage-thumbnails svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        border: 1px solid #000;
+      }
+      .stage-score {
+        font-size: 30cqh;
+        line-height: 1;
+        text-align: center;
+      }
+      .stage-best {
+        font-size: 4cqh;
+        text-align: center;
+      }
+      .stage-subtitle {
+        flex: none;
+        min-height: 4.5em;
+        margin: 0;
+        padding: 1.5cqh 3cqw;
+        font-size: 2.8cqh;
+        line-height: 1.4;
+        border-top: 1px solid #000;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .stage,
+        .stage-approaches li {
+          transition: none;
+        }
+      }
     </style>
   </head>
   <body>
@@ -439,6 +585,7 @@
         Make timelapse video
       </button>
       <button id="invertButton" type="button">Invert</button>
+      <button id="showButton" type="button">Show view</button>
     </header>
 
     <details class="settings">
@@ -497,6 +644,45 @@
           <div class="panel-current"></div>
           <div class="panel-history"></div>
         </div>
+      </section>
+    </main>
+
+    <!-- Show view: one stage per agent; #show=maker opens one stage alone. -->
+    <main class="show" id="showElement">
+      <section class="stage" id="ideatorStage">
+        <h2 class="stage-header">
+          <span>Ideator</span><span class="stage-timer"></span>
+        </h2>
+        <p class="stage-prompt"></p>
+        <div class="stage-body"></div>
+        <p class="stage-subtitle"></p>
+      </section>
+      <section class="stage" id="makerStage">
+        <h2 class="stage-header">
+          <span>Maker</span><span class="stage-timer"></span>
+        </h2>
+        <p class="stage-prompt"></p>
+        <div class="stage-body">
+          <p class="stage-label" id="makerLabelText"></p>
+          <div class="stage-work" id="makerWorkArea"></div>
+          <p class="stage-title" id="makerTitleText"></p>
+          <p class="stage-count" id="makerCountText"></p>
+          <div class="stage-thumbnails" id="thumbnailArea"></div>
+          <p class="stage-label" id="upNextText"></p>
+        </div>
+        <p class="stage-subtitle"></p>
+      </section>
+      <section class="stage" id="criticStage">
+        <h2 class="stage-header">
+          <span>Critic</span><span class="stage-timer"></span>
+        </h2>
+        <p class="stage-prompt"></p>
+        <div class="stage-body">
+          <p class="stage-score" id="scoreText"></p>
+          <p class="stage-best" id="bestText"></p>
+          <p class="stage-label" id="criticLabelText"></p>
+        </div>
+        <p class="stage-subtitle"></p>
       </section>
     </main>
 
@@ -569,6 +755,17 @@
       // Interface only, not saved with a run: panel widths in parts of 100.
       const DEFAULT_PANEL_SHARES = [25, 50, 25];
       const MIN_PANEL_SHARE = 15;
+      // Show view, not saved with a run: the thumbnail field never has fewer columns.
+      const THUMBNAIL_MIN_COLUMNS = 12;
+      const SHOW_LABELS = {
+        thinking: "thinking",
+        attempt: "Attempt",
+        best: "best",
+        upNext: "Up next",
+        steer: "steer",
+        newConcept: "new concept",
+        final: "Final",
+      };
 
       // Filled into {{NAME}} placeholders in agents/*.md and saved with every run.
       const SETTINGS = {
@@ -684,6 +881,32 @@
         }),
       );
       const invertButton = document.querySelector("#invertButton");
+      const showButton = document.querySelector("#showButton");
+      const stages = Object.fromEntries(
+        AGENT_NAMES.map((agentName) => {
+          const stageElement = document.querySelector(`#${agentName}Stage`);
+          return [
+            agentName,
+            {
+              stageElement,
+              timerText: stageElement.querySelector(".stage-timer"),
+              promptText: stageElement.querySelector(".stage-prompt"),
+              bodyArea: stageElement.querySelector(".stage-body"),
+              subtitleText: stageElement.querySelector(".stage-subtitle"),
+            },
+          ];
+        }),
+      );
+      const makerLabelText = document.querySelector("#makerLabelText");
+      const makerWorkArea = document.querySelector("#makerWorkArea");
+      const makerTitleText = document.querySelector("#makerTitleText");
+      const makerCountText = document.querySelector("#makerCountText");
+      const thumbnailArea = document.querySelector("#thumbnailArea");
+      const upNextText = document.querySelector("#upNextText");
+      const scoreText = document.querySelector("#scoreText");
+      const bestText = document.querySelector("#bestText");
+      const criticLabelText = document.querySelector("#criticLabelText");
+      const showChannel = new BroadcastChannel("vorkurs-show");
       const draftDialog = document.querySelector("#draftDialog");
       const viewerWork = document.querySelector("#viewerWork");
       const viewerHeading = document.querySelector("#viewerHeading");
@@ -699,7 +922,10 @@
       let currentRun = null;
       let viewerDraft = null;
       let isStopRequested = false;
+      // Speech and the show's reading pace share one queue; callModel waits for it.
       let speechQueue = Promise.resolve();
+      let showState = createShowState();
+      let lastShowSeenAt = 0;
 
       // ---------- Reading model output ----------
 
@@ -957,6 +1183,11 @@
         await speechQueue;
         const { panelElement } = panels[agentName];
         panelElement.classList.add("is-thinking");
+        updateShow((state) => {
+          state.working = agentName;
+          state.workingSince = Date.now();
+          state.presenting = agentName;
+        });
         const config = run.agentConfig[agentName];
         const label = statusText.textContent;
         const startedAt = Date.now();
@@ -993,6 +1224,9 @@
         } finally {
           clearInterval(timer);
           panelElement.classList.remove("is-thinking");
+          updateShow((state) => {
+            state.working = null;
+          });
         }
       }
 
@@ -1079,14 +1313,18 @@
         setStatus(describeRun(run, `Ideator: ${heading}`));
         const closedNames = run.concepts.map((concept) => normalizeName(concept.approach.name));
         let message = text;
+        const isSwitch = run.concepts.length > 0;
         for (let tryNumber = 1; tryNumber <= 2; tryNumber += 1) {
           const { record, thoughtsText } = startIdeatorRecord(heading);
+          const feedThoughts = createThoughtFeed();
           const ideatorText = await callModel(run, "ideator", {
             text: message,
             onText: (partialText) => {
               thoughtsText.textContent = getKeyThoughts(partialText);
+              feedThoughts(partialText, false);
             },
           });
+          feedThoughts(ideatorText, true);
           showCutOffWarning(run, run.calls.at(-1), record);
           const parsed = extractJson(ideatorText);
           const ideation = { heading, rawText: ideatorText, thoughts: getThoughts(ideatorText), ...parsed };
@@ -1105,6 +1343,7 @@
             throw new Error("The Ideator's answer could not be read.");
           }
           showIdeation(record, ideation);
+          stageIdeation(ideation, isSwitch);
           if (!closedNames.includes(normalizeName(approach.name))) {
             speak("ideator", ideation.say);
             return approach;
@@ -1197,21 +1436,25 @@
         const heading = `Rescue after attempt ${draft.attempt}`;
         setStatus(describeRun(run, `Ideator: ${heading}`));
         const { record, thoughtsText } = startIdeatorRecord(heading);
+        const feedThoughts = createThoughtFeed();
         const rescue = readRescue(
           await callModel(run, "ideator", {
             text: buildRescueMessage(prompt, concept, draft, run),
             imageBase64,
             onText: (partialText) => {
               thoughtsText.textContent = getKeyThoughts(partialText);
+              feedThoughts(partialText, false);
             },
           }),
         );
+        feedThoughts(rescue.rawText, true);
         showCutOffWarning(run, run.calls.at(-1), record);
         thoughtsText.textContent = getKeyThoughts(rescue.rawText);
         rescue.conceptNumber = concept.number;
         rescue.attempt = draft.attempt;
         run.rescues.push(rescue);
         showRescue(record, rescue);
+        stageRescue(rescue);
         speak("ideator", rescue.say);
         return rescue;
       }
@@ -1260,6 +1503,7 @@
           final: null,
         };
         currentRun = run;
+        resetShow(run);
 
         let approach = await ideate(
           run,
@@ -1563,16 +1807,35 @@
 
       // Lines are queued; callModel waits for the queue, so speech sets the pace.
       function speak(agentName, text) {
-        if (!text?.trim() || muteInput.checked || !("speechSynthesis" in window)) {
+        if (!text?.trim()) return speechQueue;
+        if (muteInput.checked || !("speechSynthesis" in window)) {
+          // Muted, the line still stands on stage for its reading time.
+          queueStage(agentName, (state) => {
+            state.subtitles[agentName] = text;
+            state.speaking = agentName;
+          }, text);
+          speechQueue = speechQueue.then(() => updateShow(clearSubtitle(agentName)));
           return speechQueue;
         }
         speechQueue = speechQueue.then(() => sayAloud(agentName, text));
         return speechQueue;
       }
 
+      function clearSubtitle(agentName) {
+        return (state) => {
+          state.subtitles[agentName] = "";
+          state.speaking = null;
+        };
+      }
+
       function sayAloud(agentName, text) {
         const { sayText } = panels[agentName];
         sayText.textContent = `“${text}”`;
+        updateShow((state) => {
+          state.subtitles[agentName] = text;
+          state.speaking = agentName;
+          state.presenting = agentName;
+        });
         return new Promise((resolve) => {
           const utterance = new SpeechSynthesisUtterance(text);
           const voice = speechSynthesis
@@ -1585,6 +1848,7 @@
           const finish = () => {
             clearTimeout(timer);
             sayText.textContent = "";
+            updateShow(clearSubtitle(agentName));
             resolve();
           };
           // shortcut: also finishes after a generous timeout, because some browsers never fire "end".
@@ -1609,6 +1873,204 @@
             ? savedName
             : (defaultVoice?.name ?? "");
         });
+      }
+
+      // ---------- Show view ----------
+
+      // The studio window runs the loop and owns this state; show windows only draw it.
+      function createShowState() {
+        return {
+          prompt: "",
+          upNext: "",
+          runStartedAt: null,
+          runFinishedAt: null,
+          working: null,
+          workingSince: null,
+          speaking: null,
+          // The agent whose step stands on stage: its screen stays bright until another works.
+          presenting: null,
+          subtitles: { ideator: "", maker: "", critic: "" },
+          ideator: { thought: "", approachNames: [], chosenIndex: -1, word: "", approachName: "" },
+          maker: { shapes: null, title: "", attempt: 0, label: "", thumbnails: [] },
+          critic: { score: null, bestScore: null, label: "" },
+        };
+      }
+
+      function isShowOpen() {
+        return document.body.classList.contains("is-show") || Date.now() - lastShowSeenAt < 5000;
+      }
+
+      function updateShow(change) {
+        change(showState);
+        showChannel.postMessage({ type: "state", state: showState });
+        if (document.body.classList.contains("is-show")) renderShow(showState);
+      }
+
+      function resetShow(run) {
+        const { upNext } = showState;
+        showState = { ...createShowState(), upNext, prompt: run.prompt.en, runStartedAt: run.startedAt };
+        updateShow(() => {});
+      }
+
+      // About 2.5 words per second, at least 3 s: time to read a line on a screen.
+      function getReadingMs(text) {
+        const wordCount = String(text).split(/\s+/).filter(Boolean).length;
+        return Math.max(3000, (wordCount / 2.5) * 1000);
+      }
+
+      // One step on stage. The loop waits for it as for speech, but only while a show is open.
+      function queueStage(agentName, change, text) {
+        speechQueue = speechQueue.then(async () => {
+          updateShow((state) => {
+            state.presenting = agentName;
+            change(state);
+          });
+          if (isShowOpen()) await new Promise((resolve) => setTimeout(resolve, getReadingMs(text)));
+        });
+        return speechQueue;
+      }
+
+      // Key thoughts go on stage one by one, each as soon as its line is complete.
+      function createThoughtFeed() {
+        let shownCount = 0;
+        return (text, isComplete) => {
+          const lines = getKeyThoughts(text).split("\n").filter(Boolean);
+          const readyLines = isComplete ? lines : lines.slice(0, -1);
+          for (const line of readyLines.slice(shownCount)) {
+            queueStage("ideator", (state) => {
+              state.ideator = { ...createShowState().ideator, thought: line };
+            }, line);
+          }
+          shownCount = Math.max(shownCount, readyLines.length);
+        };
+      }
+
+      // The names only: all of them first, then the chosen one stays.
+      function stageIdeation(ideation, isSwitch) {
+        const approachNames = (ideation.approaches ?? []).map((approach) => approach.name);
+        const word = isSwitch ? SHOW_LABELS.newConcept : "";
+        queueStage("ideator", (state) => {
+          state.ideator = { ...createShowState().ideator, approachNames, word };
+        }, approachNames.join(" "));
+        queueStage("ideator", (state) => {
+          state.ideator = { ...state.ideator, chosenIndex: ideation.chosenIndex };
+        }, approachNames[ideation.chosenIndex] ?? "");
+      }
+
+      function stageRescue(rescue) {
+        const isSwitch = rescue.mode === "switch" && rescue.approach;
+        queueStage("ideator", (state) => {
+          state.ideator = {
+            ...createShowState().ideator,
+            word: isSwitch ? SHOW_LABELS.newConcept : SHOW_LABELS.steer,
+            approachName: isSwitch ? rescue.approach.name : "",
+          };
+        }, isSwitch ? rescue.approach.name : "steer");
+      }
+
+      function formatClock(ms) {
+        const seconds = Math.floor(ms / 1000);
+        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      }
+
+      function formatDuration(ms) {
+        const minutes = Math.floor(ms / 60000);
+        if (minutes < 1) return `${Math.floor(ms / 1000)} s`;
+        if (minutes < 60) return `${minutes} min`;
+        return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+      }
+
+      // Fewest columns, at least THUMBNAIL_MIN_COLUMNS, whose rows of A3 thumbnails fit the area.
+      function getThumbnailColumns(count, width, height) {
+        for (let columns = THUMBNAIL_MIN_COLUMNS; ; columns += 1) {
+          const cellHeight = (width / columns) * (CANVAS_HEIGHT / CANVAS_WIDTH);
+          if (columns >= count || Math.ceil(count / columns) * cellHeight <= height) return columns;
+        }
+      }
+
+      function renderShow(state) {
+        for (const agentName of AGENT_NAMES) {
+          const { stageElement, promptText, subtitleText } = stages[agentName];
+          stageElement.classList.toggle("is-thinking", state.working === agentName);
+          stageElement.classList.toggle(
+            "is-active",
+            [state.working, state.speaking, state.presenting].includes(agentName),
+          );
+          promptText.textContent = state.prompt;
+          const subtitle = state.subtitles[agentName];
+          subtitleText.textContent = subtitle ? `“${subtitle}”` : "";
+        }
+        renderIdeatorStage(state.ideator);
+        renderMakerStage(state);
+        renderCriticStage(state.critic);
+        renderShowTimers(state);
+      }
+
+      function renderIdeatorStage(ideator) {
+        const { bodyArea } = stages.ideator;
+        bodyArea.replaceChildren();
+        if (ideator.word) appendElement(bodyArea, "p", ideator.word, "stage-word");
+        if (ideator.approachName) appendElement(bodyArea, "p", ideator.approachName, "stage-thought");
+        if (ideator.approachNames.length > 0) {
+          const list = appendElement(bodyArea, "ol", "", "stage-approaches");
+          ideator.approachNames.forEach((name, index) => {
+            const isChosen = index === ideator.chosenIndex;
+            const className = ideator.chosenIndex < 0 ? "" : isChosen ? "is-chosen" : "is-dropped";
+            appendElement(list, "li", name, className);
+          });
+        } else if (ideator.thought) {
+          appendElement(bodyArea, "p", ideator.thought, "stage-thought");
+        }
+      }
+
+      function renderMakerStage(state) {
+        const { maker, upNext } = state;
+        makerLabelText.textContent = maker.label;
+        makerTitleText.textContent = maker.title ? `“${maker.title}”` : "";
+        upNextText.textContent = upNext ? `${SHOW_LABELS.upNext}: ${upNext}` : "";
+        const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}`;
+        if (makerWorkArea.dataset.key !== workKey) {
+          makerWorkArea.dataset.key = workKey;
+          makerWorkArea.replaceChildren();
+          if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
+        }
+        const thumbnailKey = `${state.runStartedAt}/${maker.thumbnails.length}/${thumbnailArea.clientWidth}`;
+        if (thumbnailArea.dataset.key !== thumbnailKey) {
+          thumbnailArea.dataset.key = thumbnailKey;
+          const columns = getThumbnailColumns(
+            maker.thumbnails.length,
+            thumbnailArea.clientWidth,
+            thumbnailArea.clientHeight,
+          );
+          thumbnailArea.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+          thumbnailArea.replaceChildren();
+          for (const shapes of maker.thumbnails) thumbnailArea.insertAdjacentHTML("beforeend", renderSvg(shapes));
+        }
+      }
+
+      function renderCriticStage(critic) {
+        scoreText.textContent = Number.isFinite(critic.score) ? String(critic.score) : "";
+        bestText.textContent = Number.isFinite(critic.bestScore) ? `${SHOW_LABELS.best} ${critic.bestScore}` : "";
+        criticLabelText.textContent = critic.label;
+      }
+
+      // Timers run in each show window, so the studio need not send every second.
+      function renderShowTimers(state) {
+        for (const agentName of AGENT_NAMES) {
+          stages[agentName].timerText.textContent =
+            state.working === agentName
+              ? `${SHOW_LABELS.thinking} · ${formatClock(Date.now() - state.workingSince)}`
+              : "";
+        }
+        makerCountText.textContent = state.maker.attempt
+          ? `${SHOW_LABELS.attempt} ${state.maker.attempt} · ${formatDuration(Date.parse(state.runFinishedAt ?? new Date().toISOString()) - Date.parse(state.runStartedAt))}`
+          : "";
+      }
+
+      function setShowMode(isShow, agentName) {
+        document.body.classList.toggle("is-show", isShow);
+        for (const name of AGENT_NAMES) stages[name].stageElement.hidden = Boolean(agentName) && name !== agentName;
+        if (isShow) renderShow(showState);
       }
 
       // ---------- Panels ----------
@@ -1704,6 +2166,16 @@
       // The newest poster stands large on top; older ones go to their concept.
       function showMakerDraft(draft) {
         archiveMakerCurrent();
+        const isVisible = draft.isReadable && !draft.isEmpty;
+        updateShow((state) => {
+          state.maker.attempt = draft.attempt;
+          state.maker.label = "";
+          state.presenting = "maker";
+          if (!isVisible) return;
+          state.maker.shapes = draft.shapes;
+          state.maker.title = draft.title;
+          state.maker.thumbnails.push(draft.shapes);
+        });
         return showDraft(panels.maker.currentArea, draft);
       }
 
@@ -1726,6 +2198,13 @@
         const record = startRecord("critic");
         record.classList.add("critique");
         const { critique } = draft;
+        updateShow((state) => {
+          state.critic.score = critique.promptScore;
+          state.presenting = "critic";
+          if (Number.isFinite(critique.promptScore)) {
+            state.critic.bestScore = Math.max(state.critic.bestScore ?? -Infinity, critique.promptScore);
+          }
+        });
         appendElement(record, "h3", `Attempt ${draft.attempt} · Score ${critique.promptScore}`);
         if (Number.isFinite(critique.compositionScore)) {
           appendElement(record, "p", describeSubscores(critique));
@@ -1825,11 +2304,23 @@
         const finalDraft = run.drafts.find((draft) => draft.attempt === run.final?.attempt);
         if (finalDraft) showDraft(record, finalDraft);
         setStatus(describeFinal(run));
+        const { final } = run;
+        updateShow((state) => {
+          state.runFinishedAt = run.finishedAt ?? null;
+          state.presenting = "maker";
+          state.maker.label = final ? `${SHOW_LABELS.final} · ${final.selection}` : "";
+          state.critic.label = final ? `${SHOW_LABELS.final} · ${SHOW_LABELS.attempt} ${final.attempt}` : "";
+          if (!final) return;
+          state.maker.shapes = final.shapes;
+          state.maker.title = final.title;
+          state.critic.score = final.promptScore;
+        });
       }
 
       // A loaded run fills the panels as if it had just finished.
       function showLoadedRun(run) {
         clearPanels();
+        resetShow(run);
         const ideations = run.ideations ?? [run.ideation].filter(Boolean);
         const firstChoice = ideations[0]?.approaches?.[ideations[0].chosenIndex];
         // Runs from before concepts had exactly one.
@@ -2187,6 +2678,11 @@
         check(describeJudgements({ approaches: [], judgements: [] }) === "", "no judgements, no text");
         check(getRenamedStorageKey("primitives.voice.maker") === "vorkurs.voice.maker", "old key renamed");
         check(getRenamedStorageKey("vorkurs.memory") === null, "new key stays");
+        check(getReadingMs("one two") === 3000 && getReadingMs("a b c d e f g h i j") === 4000, "reading time");
+        check(formatClock(134000) === "2:14", "thinking clock");
+        check(formatDuration(45000) === "45 s" && formatDuration(8040000) === "2 h 14 min", "run duration");
+        check(getThumbnailColumns(5, 1200, 300) === 12, "few thumbnails keep the minimum columns");
+        check(getThumbnailColumns(200, 1200, 300) === 34, "many thumbnails fit the area");
         check(resizePanelShares([30, 40, 30], 0, 10).join() === "40,30,30", "divider moves width");
         check(resizePanelShares([30, 40, 30], 1, 50).join() === "30,55,15", "panel keeps its minimum");
         const concepts = [
@@ -2387,6 +2883,34 @@
           const canvas = await renderCanvas(viewerDraft.svg, CANVAS_HEIGHT);
           canvas.toBlob((blob) => downloadBlob(`${getDraftFileStem(viewerDraft)}.png`, blob));
         });
+
+        // #show or #show=maker: a pure display that draws what the studio sends.
+        const showMatch = location.hash.match(/^#show(?:=(ideator|maker|critic))?$/);
+        if (showMatch) {
+          setShowMode(true, showMatch[1]);
+          showChannel.addEventListener("message", ({ data }) => {
+            if (data.type !== "state") return;
+            showState = data.state;
+            renderShow(showState);
+          });
+          const sayHello = () => showChannel.postMessage({ type: "hello" });
+          sayHello();
+          setInterval(sayHello, 2000);
+        } else {
+          showChannel.addEventListener("message", ({ data }) => {
+            if (data.type !== "hello") return;
+            lastShowSeenAt = Date.now();
+            showChannel.postMessage({ type: "state", state: showState });
+          });
+          showButton.addEventListener("click", () => setShowMode(true));
+          // Escape leaves the show view in the studio window; show windows have nothing else.
+          document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && document.body.classList.contains("is-show")) setShowMode(false);
+          });
+        }
+        setInterval(() => {
+          if (document.body.classList.contains("is-show")) renderShowTimers(showState);
+        }, 1000);
 
         if (location.hash === "#selfcheck") {
           try {
