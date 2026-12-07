@@ -254,7 +254,7 @@
       /* A Maker thought stands where the work will appear. */
       .stage-work .stage-thought {
         align-self: center;
-        text-align: center;
+        width: 100%;
       }
       textarea {
         width: 100%;
@@ -632,6 +632,10 @@
         font-size: 4cqh;
         text-align: center;
       }
+      .stage-subscores {
+        font-size: 3cqh;
+        text-align: center;
+      }
       /* Fixed height; sized for about 150 characters, a longer line scrolls. */
       .stage-subtitle {
         flex: none;
@@ -797,7 +801,9 @@
           <p class="stage-arrival"></p>
         </div>
         <div class="stage-body">
+          <p class="stage-thought" id="criticThoughtText"></p>
           <p class="stage-score" id="scoreText"></p>
+          <p class="stage-subscores" id="subscoresText"></p>
           <p class="stage-best" id="bestText"></p>
           <p class="stage-label" id="criticLabelText"></p>
         </div>
@@ -903,6 +909,8 @@
           thinking: "thinking",
           attempt: "Attempt",
           best: "best",
+          composition: "Composition",
+          feel: "Feel",
           upNext: "Up next",
           steer: "steer",
           newConcept: "new concept",
@@ -917,6 +925,8 @@
           thinking: "denkt",
           attempt: "Versuch",
           best: "beste",
+          composition: "Komposition",
+          feel: "Wirkung",
           upNext: "Als Nächstes",
           steer: "Kurskorrektur",
           newConcept: "neues Konzept",
@@ -1098,6 +1108,8 @@
       const thumbnailArea = document.querySelector("#thumbnailArea");
       const scoreText = document.querySelector("#scoreText");
       const bestText = document.querySelector("#bestText");
+      const criticThoughtText = document.querySelector("#criticThoughtText");
+      const subscoresText = document.querySelector("#subscoresText");
       const criticLabelText = document.querySelector("#criticLabelText");
       const showChannel = new BroadcastChannel("vorkurs-show");
       const chooseHeading = document.querySelector("#chooseHeading");
@@ -1154,6 +1166,22 @@
       }
 
       // Lenient by design: draw what can be drawn, report every deviation, fix nothing silently.
+      // shortcut: each shape is a circle around its centre that holds it at any
+      // rotation and skew, so overlap is overestimated and the warning never
+      // fires falsely; test the drawn outlines if invisible shapes slip through.
+      function getReachRadius(shape) {
+        const skewWidth = shape.height * Math.tan((Math.abs(shape.skew) * Math.PI) / 180);
+        return Math.hypot(shape.width + skewWidth, shape.height) / 2;
+      }
+
+      function isOnBlack(shape, below) {
+        return (
+          below.fill === "black" &&
+          Math.hypot(shape.x - below.x, shape.y - below.y) <
+            getReachRadius(shape) + getReachRadius(below)
+        );
+      }
+
       function readComposition(parsed) {
         const warnings = [];
         const rawShapes = Array.isArray(parsed) ? parsed : parsed?.shapes;
@@ -1219,6 +1247,9 @@
           }
           if (shape.rotation < 0 || shape.rotation > 359) {
             warnings.push(`${label}: rotation ${shape.rotation} outside 0–359.`);
+          }
+          if (shape.fill === "white" && !shapes.some((below) => isOnBlack(shape, below))) {
+            warnings.push(`${label}: white on no black shape, invisible on the white ground.`);
           }
           shapes.push(shape);
         });
@@ -1997,16 +2028,27 @@
             speak("maker", draft.say);
 
             setStatus(describeRun(run, `Critic: attempt ${attempt}`));
+            const liveCritique = startRecord("critic");
+            appendElement(liveCritique, "h3", `Attempt ${attempt}`);
+            const liveCriticThoughts = appendElement(liveCritique, "p", "", "thoughts");
+            const feedCriticThoughts = createThoughtFeed("critic");
             const critiqueText = await callModel(run, "critic", {
               // People's earlier judgements are text about other works; this one stays unseen.
               text: [`Prompt: ${prompt[run.language]}`, describeJudgements(run.memory)].filter(Boolean).join("\n\n"),
               imageBase64,
+              onText: (partialText) => {
+                liveCriticThoughts.textContent = getKeyThoughts(partialText);
+                feedCriticThoughts(partialText, false);
+              },
             });
+            feedCriticThoughts(critiqueText, true);
+            liveCritique.remove();
             const critique = extractJson(critiqueText);
             const compositionScore = Number(critique?.compositionScore);
             const feelScore = Number(critique?.feelScore);
             draft.critique = {
               rawText: critiqueText,
+              thoughts: getThoughts(critiqueText),
               analysis: critique?.analysis ?? "",
               compositionScore,
               compositionReason: critique?.compositionReason ?? "",
@@ -2455,7 +2497,14 @@
           subtitles: { ideator: "", maker: "", critic: "" },
           ideator: { thought: "", approachNames: [], chosenIndex: -1, word: "", approachName: "" },
           maker: { shapes: null, title: "", attempt: 0, label: "", thought: "", thumbnails: [] },
-          critic: { score: null, bestScore: null, label: "" },
+          critic: {
+            score: null,
+            compositionScore: null,
+            feelScore: null,
+            bestScore: null,
+            label: "",
+            thought: "",
+          },
         };
       }
 
@@ -2508,6 +2557,7 @@
           for (const line of readyLines.slice(shownCount)) {
             queueStage(agentName, (state) => {
               if (agentName === "maker") state.maker.thought = line;
+              else if (agentName === "critic") state.critic.thought = line;
               else state.ideator = { ...createShowState().ideator, thought: line };
             }, line);
           }
@@ -2680,7 +2730,14 @@
       }
 
       function renderCriticStage(critic) {
-        scoreText.textContent = Number.isFinite(critic.score) ? String(critic.score) : "";
+        // A thought stands where the score will appear, until the score replaces it.
+        criticThoughtText.textContent = critic.thought;
+        const isScoreShown = !critic.thought && Number.isFinite(critic.score);
+        scoreText.textContent = isScoreShown ? String(critic.score) : "";
+        subscoresText.textContent =
+          isScoreShown && Number.isFinite(critic.compositionScore)
+            ? `${showLabels.composition} ${critic.compositionScore} · ${showLabels.feel} ${critic.feelScore}`
+            : "";
         bestText.textContent = Number.isFinite(critic.bestScore) ? `${showLabels.best} ${critic.bestScore}` : "";
         criticLabelText.textContent = critic.label;
       }
@@ -2831,18 +2888,27 @@
         const record = startRecord("critic");
         record.classList.add("critique");
         const { critique } = draft;
-        updateShow((state) => {
+        // Queued, so the score replaces the Critic's last thought on stage, not before it.
+        speechQueue = speechQueue.then(() => updateShow((state) => {
           state.critic.score = critique.promptScore;
+          state.critic.compositionScore = critique.compositionScore;
+          state.critic.feelScore = critique.feelScore;
+          state.critic.thought = "";
           state.presenting = "critic";
           if (Number.isFinite(critique.promptScore)) {
             state.critic.bestScore = Math.max(state.critic.bestScore ?? -Infinity, critique.promptScore);
           }
-        });
+        }));
         appendElement(record, "h3", `Attempt ${draft.attempt} · Score ${critique.promptScore}`);
         if (Number.isFinite(critique.compositionScore)) {
           appendElement(record, "p", describeSubscores(critique));
         }
         if (critique.feedback) appendElement(record, "p", `Feedback: ${critique.feedback}`);
+        if (critique.thoughts) {
+          const thoughtsDetails = appendElement(record, "details");
+          appendElement(thoughtsDetails, "summary", "Thoughts");
+          appendElement(thoughtsDetails, "p", critique.thoughts);
+        }
         const details = appendElement(record, "details");
         appendElement(details, "summary", "Analysis");
         appendElement(details, "p", critique.analysis || "None.");
@@ -2940,6 +3006,10 @@
             ? `Score ${critique.promptScore} / 100 (computed)\n${describeSubscores(critique)}`
             : `Score ${critique.promptScore} / 100`,
         );
+        if (critique.thoughts) {
+          appendElement(viewerInfo, "h3", "Critic's thoughts");
+          appendElement(viewerInfo, "p", critique.thoughts);
+        }
         appendElement(viewerInfo, "h3", "Analysis");
         appendElement(viewerInfo, "p", critique.analysis || "None.");
         if (critique.feedback) {
@@ -3146,6 +3216,7 @@
             if (!draft.critique) continue;
             speak("maker", draft.say);
             await replayThinking("critic");
+            createThoughtFeed("critic")(draft.critique.rawText ?? "", true);
             const poster = showDraft(panels.maker.currentArea, draft);
             poster.classList.add("is-scored");
             pendingPoster.replaceWith(poster);
@@ -3537,6 +3608,21 @@
             .sort((a, b) => rankVoiceName(a) - rankVoiceName(b))
             .join() === "Anna (Premium),Petra (Erweitert),Anna",
           "Premium voices come first",
+        );
+        const whiteWarnings = readComposition({
+          title: "Test",
+          shapes: [
+            { kind: "circle", x: 600, y: 600, width: 200, height: 200, fill: "white" },
+            { kind: "square", x: 1485, y: 2100, width: 1000, height: 1000, fill: "black" },
+            { kind: "circle", x: 1485, y: 2100, width: 300, height: 300, fill: "white" },
+            { kind: "circle", x: 2700, y: 4000, width: 200, height: 200, fill: "white" },
+          ],
+        }).warnings.filter((warning) => warning.includes("invisible"));
+        check(
+          whiteWarnings.join(" ").startsWith("Shape 1:") &&
+            whiteWarnings.length === 2 &&
+            whiteWarnings[1].startsWith("Shape 4:"),
+          "white shapes on no black are warned",
         );
         const decisions = readMakerDecisions(
           { grid: { columns: 3, rows: 4, margin: 0 }, stance: "reject", changes: ["x"] },

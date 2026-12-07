@@ -51,7 +51,11 @@ not. Do not copy their verdicts; judge this image on its own.
 
 ## Answer
 
-Write in {{OUTPUT_LANGUAGE}}. Answer with this JSON object only, no other text:
+Write in {{OUTPUT_LANGUAGE}}. Think first, in short lines, 3 to 6 of them:
+what you see, what it evokes, where it meets or misses the prompt. Start at
+most 3 key lines with `* `; they are shown to the audience while you judge.
+Start the other lines with `- `. Then this JSON in one fenced `json` block and
+nothing after it:
 
 ```json
 {

@@ -41,7 +41,9 @@ Rules:
 - Shapes later in the list are drawn on top. Overlapping black shapes merge
   into one black silhouette.
 - A white shape is visible only where it lies on black: it cuts into black
-  shapes. On the white ground it disappears.
+  shapes. On the white ground it disappears completely: a white circle placed
+  on empty canvas is simply not there. To use white, first place a black
+  shape, then put the white one on top of it, later in the list.
 - Each kind may be used any number of times, or left out. At least one shape.
 - Shapes do not need to stay fully inside the canvas. They may extend beyond
   the edge, which crops them. Use this on purpose.

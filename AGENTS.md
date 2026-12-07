@@ -68,9 +68,15 @@ run; no page reload needed.
    composition (JSON) and a title. The approach's idea and principle bind it;
    the form is its own.
 3. **Critic**, one call: sees only the rendered PNG and the original prompt,
-   never the approach, the title or earlier attempts. It analyzes the work and
-   gives `compositionScore` and `feelScore` (0–100, each with a reason) plus
-   feedback. **The code** computes `promptScore` as their rounded mean.
+   never the approach, the title or earlier attempts. It thinks first in short
+   lines (`* ` key, shown live; `- ` detail; saved as `critique.thoughts`),
+   then analyzes the work and gives `compositionScore` and `feelScore`
+   (0–100, each with a reason) plus feedback. **The code** computes
+   `promptScore` as their rounded mean. Its thoughts are for the audience;
+   the Maker gets only the feedback. To change the criteria later, edit
+   `critic.md` (steps 2–3 and the JSON), `computePromptScore`,
+   `describeSubscores`, the critique object in `runLoop` and the Critic stage
+   line (`renderCriticStage`, `SHOW_LABELS`).
 4. Below `SCORE_THRESHOLD` (95) the Maker revises the same concept, with its
    previous composition, the rendered image, the feedback, any rule warnings,
    its standing (last score, the concept's best, attempts without gain) and
@@ -178,7 +184,10 @@ text. `readComposition` draws what can be drawn and reports everything else as
 a warning: unknown kinds, missing `x`/`y`/`width`/`height` and negative
 sizes are skipped, a missing `rotation` becomes 0, an unknown `fill` is drawn
 black, and sizes outside `MIN_SIZE`–`MAX_SIZE`, skew beyond `MAX_SKEW` and
-non-integer values are drawn as given. Nothing is corrected silently. An
+non-integer values are drawn as given. A white shape that overlaps no black
+shape drawn before it gets a warning: it is invisible (overlap is
+overestimated with a circle around each shape, so the warning never fires
+falsely but may miss a case). Nothing is corrected silently. An
 answer counts as a failed attempt when it has no readable JSON, or when
 nothing on it would be visible: no black shape at all, since a white shape
 vanishes on the white ground. That second case skips the Critic — an empty
@@ -312,8 +321,9 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
     thoughts, shown as soon as it is drawn (the score is in the Critic panel);
     after the run, the final. Below, the posters grouped by concept, newest concept on top;
     there the newest work becomes a full poster too.
-  - Critic: one compact critique per attempt: score, composition and feel
-    scores with their reasons, feedback; the `analysis` folds open. A click
+  - Critic: its key thoughts live while it judges; then one compact critique
+    per attempt: score, composition and feel scores with their reasons,
+    feedback; the thoughts and the `analysis` fold open. A click
     elsewhere on it opens the viewer.
 - **Thinking:** while a model call runs, that panel's header turns black and
   says "thinking..." on the right, its dots counting up. **Speaking:** while
@@ -347,8 +357,9 @@ the operator console.
   where the work will appear; then the newest work and title; "Attempt n · time since the run
   started"; a field of thumbnails of every visible attempt that shrinks as it
   fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns).
-- **Critic stage:** the newest `promptScore`, very large, and the best of the
-  run.
+- **Critic stage:** while the Critic judges, one key thought at a time stands
+  where the score will appear; then the newest `promptScore`, very large,
+  "Composition n · Feel n" under it, and the best of the run.
 - Each stage has the prompt on top, with Up next on the right of the same
   line, and the agent's `say` as a subtitle at the bottom. The subtitle field
   has a fixed height sized for about 150 characters; a longer line scrolls up
