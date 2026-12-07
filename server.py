@@ -1,54 +1,235 @@
 #!/usr/bin/env python3
-"""Serves this folder and holds the visitors' next prompt. Standard library only.
+"""Serves this folder, holds the visitors' next prompt and stores works and votes.
+Standard library only.
 
-The iPad (#choose) posts a prompt id to /next-prompt; the studio window asks
-for it every few seconds. Run from this folder: python3 server.py
+The iPad (#choose) and the design station post a prompt id to /next-prompt;
+the studio asks for it every few seconds. Works (human and machine) and votes
+are stored as one JSON file each in data/, which stays out of git.
+Run from this folder: python3 server.py
 """
 
 import http.server
 import json
+import math
 import re
+import secrets
 import socket
+from datetime import datetime, timezone
+from pathlib import Path
 
 PORT = 8080
+DATA_FOLDER = Path(__file__).parent / "data"
+WORKS_FOLDER = DATA_FOLDER / "works"
+VOTES_FOLDER = DATA_FOLDER / "votes"
+# Works and votes created before this moment are pilot data; set it before opening day.
+PILOT_UNTIL = "2026-12-12T00:00:00+00:00"
+MAX_TITLE_WORDS = 5
+MAX_SHAPES = 1000
+KINDS = {"circle", "square", "triangle"}
 
 # The newest choice; the number lets the studio tell a new choice from an old one.
 choice = {"number": 0, "promptId": None}
 
+ID_PATTERN = re.compile(r"[0-9A-Za-z-]{1,60}")
+PROMPT_PATTERN = re.compile(r"[a-z-]{1,40}")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_id():
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(3)
+
+
+def is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def read_shapes(shapes):
+    # Only the shape of the data; machine works may break the drawing rules on purpose.
+    if not isinstance(shapes, list) or not 0 < len(shapes) <= MAX_SHAPES:
+        return None
+    read = []
+    for shape in shapes:
+        if not isinstance(shape, dict) or shape.get("kind") not in KINDS:
+            return None
+        fields = ["x", "y", "width", "height", "skew", "rotation"]
+        if not all(is_number(shape.get(field)) for field in fields):
+            return None
+        if shape.get("fill") not in ("black", "white"):
+            return None
+        read.append({"kind": shape["kind"], **{field: shape[field] for field in fields}, "fill": shape["fill"]})
+    return read
+
+
+def read_work(body):
+    author = body.get("author")
+    title = body.get("title")
+    shapes = read_shapes(body.get("shapes"))
+    if author not in ("human", "machine") or shapes is None:
+        return None
+    if not isinstance(title, str) or not title.strip() or len(title) > 80:
+        return None
+    if len(title.split()) > MAX_TITLE_WORDS and author == "human":
+        return None
+    if not isinstance(body.get("promptId"), str) or not PROMPT_PATTERN.fullmatch(body["promptId"]):
+        return None
+    if body.get("language") not in ("en", "de"):
+        return None
+    work = {
+        "author": author,
+        "promptId": body["promptId"],
+        "language": body["language"],
+        "title": title.strip(),
+        "shapes": shapes,
+    }
+    if author == "human":
+        work["durationSeconds"] = body.get("durationSeconds") if is_number(body.get("durationSeconds")) else None
+        work["editCount"] = body.get("editCount") if is_number(body.get("editCount")) else None
+    else:
+        run = body.get("run")
+        if not isinstance(run, dict) or not isinstance(run.get("startedAt"), str):
+            return None
+        work["run"] = {
+            "startedAt": run["startedAt"][:40],
+            "attemptCount": run.get("attemptCount") if is_number(run.get("attemptCount")) else None,
+            "selection": str(run.get("selection", ""))[:120],
+            "models": {
+                name: str(model)[:80]
+                for name, model in (run.get("models") or {}).items()
+                if name in ("ideator", "maker", "critic")
+            },
+        }
+    return work
+
+
+def load_folder(folder):
+    if not folder.exists():
+        return []
+    items = []
+    for path in sorted(folder.glob("*.json")):
+        item = json.loads(path.read_text())
+        item["isPilot"] = item["createdAt"] < PILOT_UNTIL
+        items.append(item)
+    return items
+
+
+def save(folder, item):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{item['id']}.json").write_text(json.dumps(item, ensure_ascii=False, indent=2))
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/next-prompt":
+        path, _, query = self.path.partition("?")
+        if path == "/next-prompt":
             self.send_json(choice)
+        elif path == "/works":
+            works = load_folder(WORKS_FOLDER)
+            if query != "all":
+                works = [work for work in works if not work.get("isHidden")]
+            self.send_json(works)
+        elif path == "/votes":
+            self.send_json(load_folder(VOTES_FOLDER))
+        elif path.startswith("/data/"):
+            self.send_error(404)
         else:
             super().do_GET()
 
     def do_POST(self):
-        if self.path != "/next-prompt":
-            self.send_error(404)
-            return
-        length = min(int(self.headers.get("Content-Length", 0)), 1000)
-        try:
-            prompt_id = json.loads(self.rfile.read(length))["promptId"]
-        except (ValueError, KeyError, TypeError):
+        body = self.read_body()
+        if body is None:
             self.send_error(400)
             return
+        if self.path == "/next-prompt":
+            self.post_next_prompt(body)
+        elif self.path == "/works":
+            self.post_work(body)
+        elif self.path == "/votes":
+            self.post_vote(body)
+        elif re.fullmatch(r"/works/[0-9A-Za-z-]{1,60}/hide", self.path):
+            self.post_hide(self.path.split("/")[2], body)
+        else:
+            self.send_error(404)
+
+    def read_body(self):
+        length = min(int(self.headers.get("Content-Length", 0)), 500_000)
+        try:
+            body = json.loads(self.rfile.read(length))
+        except ValueError:
+            return None
+        return body if isinstance(body, dict) else None
+
+    def post_next_prompt(self, body):
+        prompt_id = body.get("promptId")
         # Only the shape of an id; the studio checks it against the prompt pool.
-        if not isinstance(prompt_id, str) or not re.fullmatch(r"[a-z-]{1,40}", prompt_id):
+        if not isinstance(prompt_id, str) or not PROMPT_PATTERN.fullmatch(prompt_id):
             self.send_error(400)
             return
         choice["number"] += 1
         choice["promptId"] = prompt_id
         self.send_json(choice)
 
+    def post_work(self, body):
+        work = read_work(body)
+        if work is None:
+            self.send_error(400)
+            return
+        if work["author"] == "machine":
+            # One work per run: sending a run's final again returns the stored one.
+            for known in load_folder(WORKS_FOLDER):
+                if known["author"] == "machine" and known["run"]["startedAt"] == work["run"]["startedAt"]:
+                    self.send_json(known)
+                    return
+        work = {"id": new_id(), "createdAt": now(), **work, "isHidden": False}
+        save(WORKS_FOLDER, work)
+        self.send_json(work)
+
+    def post_vote(self, body):
+        work_ids = body.get("workIds")
+        known_ids = {work["id"] for work in load_folder(WORKS_FOLDER)}
+        if (
+            not isinstance(work_ids, list)
+            or len(work_ids) != 2
+            or not all(isinstance(work_id, str) and work_id in known_ids for work_id in work_ids)
+            or body.get("creative") not in ("a", "b", "equal")
+            or body.get("guess") not in ("a", "b", "unknown")
+            or body.get("language") not in ("en", "de")
+        ):
+            self.send_error(400)
+            return
+        vote = {
+            "id": new_id(),
+            "createdAt": now(),
+            "workIds": work_ids,
+            "creative": body["creative"],
+            "guess": body["guess"],
+            "language": body["language"],
+        }
+        save(VOTES_FOLDER, vote)
+        self.send_json(vote)
+
+    # shortcut: anyone on the exhibition network can hide a work; add a password
+    # if the station network is ever open to the public.
+    def post_hide(self, work_id, body):
+        path = WORKS_FOLDER / f"{work_id}.json"
+        if not ID_PATTERN.fullmatch(work_id) or not path.exists():
+            self.send_error(404)
+            return
+        work = json.loads(path.read_text())
+        work["isHidden"] = bool(body.get("isHidden", True))
+        save(WORKS_FOLDER, work)
+        self.send_json(work)
+
     def log_request(self, code="-", size="-"):
-        # The studio asks every 3 s; logging that would bury the choices.
-        if self.command == "GET" and self.path == "/next-prompt":
+        # The studio asks every 3 s and the stations every few; logging that would bury the rest.
+        if self.command == "GET" and self.path.partition("?")[0] in ("/next-prompt", "/works", "/votes"):
             return
         super().log_request(code, size)
 
     def send_json(self, data):
-        body = json.dumps(data).encode()
+        body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "no-store")
@@ -60,5 +241,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     host = socket.gethostname()
     print(f"VORKURS: http://localhost:{PORT}")
-    print(f"iPad:    http://{host}:{PORT}/#choose (same network)")
+    print(f"Stations on the same network: http://{host}:{PORT}/draw.html, /vote.html, /archive.html, /#choose")
     http.server.ThreadingHTTPServer(("", PORT), Handler).serve_forever()

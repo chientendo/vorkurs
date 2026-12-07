@@ -8,3 +8,5 @@ final-*.svg
 attempt-*.svg
 attempt-*.png
 timelapse-*
+# visitors' works and votes from the stations
+data/
