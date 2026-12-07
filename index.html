@@ -2410,11 +2410,18 @@
         });
       }
 
+      // Premium voices first, then Enhanced ("Erweitert" on a German Mac), then the rest.
+      function rankVoiceName(name) {
+        if (/premium/i.test(name)) return 0;
+        if (/enhanced|erweitert/i.test(name)) return 1;
+        return 2;
+      }
+
       function fillVoiceSelects() {
         const voices = speechSynthesis.getVoices();
-        const languageVoices = voices.filter((voice) =>
-          voice.lang.startsWith(languageSelect.value),
-        );
+        const languageVoices = voices
+          .filter((voice) => voice.lang.startsWith(languageSelect.value))
+          .sort((a, b) => rankVoiceName(a.name) - rankVoiceName(b.name));
         AGENT_NAMES.forEach((agentName, index) => {
           const select = voiceSelects[agentName];
           select.replaceChildren();
@@ -3524,6 +3531,12 @@
           replaySteps.join(" ") ===
             "ideation concept draft1 rescue ideation concept draft2 final",
           "replay keeps the order of the run",
+        );
+        check(
+          ["Anna", "Petra (Erweitert)", "Anna (Premium)"]
+            .sort((a, b) => rankVoiceName(a) - rankVoiceName(b))
+            .join() === "Anna (Premium),Petra (Erweitert),Anna",
+          "Premium voices come first",
         );
         const decisions = readMakerDecisions(
           { grid: { columns: 3, rows: 4, margin: 0 }, stance: "reject", changes: ["x"] },

@@ -287,7 +287,11 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
   spoken. **Mute** turns voices off and the loop runs at full speed.
 - Spoken lines are for the audience only. The Critic never receives them.
 - Better voices: macOS System Settings → Accessibility → Spoken Content →
-  System Voice → Manage Voices, download a "Premium" or "Enhanced" voice.
+  System Voice → Manage Voices (German macOS: Bedienungshilfen → Lesen &
+  Sprechen → Systemstimme → ⓘ), download "Premium" or "Enhanced"
+  ("Erweitert") voices, then restart the browser. The default choice per
+  agent prefers Premium, then Enhanced, then the rest; a voice picked by hand
+  still wins.
 - To swap the engine (Kokoro, Piper, a cloud service), change `sayAloud` only.
 
 ### Panels
