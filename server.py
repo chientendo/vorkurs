@@ -41,6 +41,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         choice["promptId"] = prompt_id
         self.send_json(choice)
 
+    def log_request(self, code="-", size="-"):
+        # The studio asks every 3 s; logging that would bury the choices.
+        if self.command == "GET" and self.path == "/next-prompt":
+            return
+        super().log_request(code, size)
+
     def send_json(self, data):
         body = json.dumps(data).encode()
         self.send_response(200)
