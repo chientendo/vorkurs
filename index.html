@@ -571,6 +571,10 @@
         Mute
         <input id="muteInput" type="checkbox" />
       </label>
+      <label class="label-button">
+        Loop
+        <input id="loopInput" type="checkbox" />
+      </label>
       <button id="downloadRunButton" type="button" disabled>
         Download run (.json)
       </button>
@@ -755,6 +759,8 @@
       // Interface only, not saved with a run: panel widths in parts of 100.
       const DEFAULT_PANEL_SHARES = [25, 50, 25];
       const MIN_PANEL_SHARE = 15;
+      // Exhibition loop: the final stays this long before the next run starts.
+      const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
       const SHOW_LABELS = {
@@ -781,6 +787,7 @@
         OUTPUT_LANGUAGE,
         CRITIC_IMAGE_HEIGHT,
         MEMORY_LENGTH,
+        FINAL_SECONDS,
       };
 
       // Local Ollama for now; see AGENTS.md for the Claude config.
@@ -858,6 +865,7 @@
       const downloadFinalButton = document.querySelector("#downloadFinalButton");
       const statusText = document.querySelector("#statusText");
       const muteInput = document.querySelector("#muteInput");
+      const loopInput = document.querySelector("#loopInput");
       const videoButton = document.querySelector("#videoButton");
       const loadRunInput = document.querySelector("#loadRunInput");
       const voiceSelects = {
@@ -925,6 +933,9 @@
       // Speech and the show's reading pace share one queue; callModel waits for it.
       let speechQueue = Promise.resolve();
       let showState = createShowState();
+      // The visitors' choice, waiting for the next run; a later choice replaces it.
+      let upNextPrompt = null;
+      let isLoopWaiting = false;
       let lastShowSeenAt = 0;
 
       // ---------- Reading model output ----------
@@ -1482,10 +1493,12 @@
           );
       }
 
-      async function runLoop(prompt) {
+      async function runLoop(prompt, promptSource) {
         const run = {
           startedAt: new Date().toISOString(),
           prompt,
+          // "studio", "visitor" or "machine": who chose the prompt.
+          promptSource,
           settings: SETTINGS,
           agentConfig: readAgentConfig(),
           agentPrompts: await loadAgentPrompts(),
@@ -1801,6 +1814,60 @@
       function showJudgement(draft) {
         reasonInput.value = draft.judgement?.reason ?? "";
         judgementText.textContent = draft.judgement ? `Saved: ${draft.judgement.verdict}.` : "";
+      }
+
+      // ---------- Running ----------
+
+      async function startRun(prompt, promptSource) {
+        clearPanels();
+        currentRun = null;
+        isStopRequested = false;
+        runButton.disabled = true;
+        stopButton.disabled = false;
+        downloadRunButton.disabled = true;
+        downloadFinalButton.disabled = true;
+        videoButton.disabled = true;
+        try {
+          await runLoop(prompt, promptSource);
+        } catch (error) {
+          setStatus(`Stopped: ${error.message}`);
+        } finally {
+          runButton.disabled = false;
+          stopButton.disabled = true;
+          downloadRunButton.disabled = !currentRun;
+          downloadFinalButton.disabled = !currentRun?.final;
+          videoButton.disabled = !currentRun?.drafts.length;
+        }
+      }
+
+      // The visitors' choice if there is one, otherwise the machine picks from the pool.
+      function takeNextPrompt() {
+        const prompt = upNextPrompt ?? PROMPT_POOL[Math.floor(Math.random() * PROMPT_POOL.length)];
+        const promptSource = upNextPrompt ? "visitor" : "machine";
+        setUpNext(null);
+        return [prompt, promptSource];
+      }
+
+      function setUpNext(prompt) {
+        upNextPrompt = prompt;
+        updateShow((state) => {
+          state.upNext = prompt?.en ?? "";
+        });
+      }
+
+      // While Loop is on: the final stays FINAL_SECONDS, then the next run starts.
+      async function continueLoop() {
+        if (isLoopWaiting) return;
+        isLoopWaiting = true;
+        while (loopInput.checked) {
+          setStatus(`${statusText.textContent.split(" · Next run")[0]} · Next run in ${FINAL_SECONDS} s`);
+          await new Promise((resolve) => setTimeout(resolve, FINAL_SECONDS * 1000));
+          if (!loopInput.checked || runButton.disabled) break;
+          isLoopWaiting = false;
+          await startRun(...takeNextPrompt());
+          isLoopWaiting = true;
+        }
+        isLoopWaiting = false;
       }
 
       // ---------- Voices ----------
@@ -2745,28 +2812,13 @@
         });
 
         runButton.addEventListener("click", async () => {
-          const prompt = PROMPT_POOL.find(
-            (entry) => entry.id === promptSelect.value,
-          );
-          clearPanels();
-          currentRun = null;
-          isStopRequested = false;
-          runButton.disabled = true;
-          stopButton.disabled = false;
-          downloadRunButton.disabled = true;
-          downloadFinalButton.disabled = true;
-          videoButton.disabled = true;
-          try {
-            await runLoop(prompt);
-          } catch (error) {
-            setStatus(`Stopped: ${error.message}`);
-          } finally {
-            runButton.disabled = false;
-            stopButton.disabled = true;
-            downloadRunButton.disabled = !currentRun;
-            downloadFinalButton.disabled = !currentRun?.final;
-            videoButton.disabled = !currentRun?.drafts.length;
-          }
+          await startRun(PROMPT_POOL.find((entry) => entry.id === promptSelect.value), "studio");
+          continueLoop();
+        });
+        loopInput.addEventListener("change", async () => {
+          if (!loopInput.checked || runButton.disabled || isLoopWaiting) return;
+          await startRun(...takeNextPrompt());
+          continueLoop();
         });
 
         videoButton.addEventListener("click", async () => {

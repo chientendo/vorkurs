@@ -293,6 +293,19 @@ the operator console.
   studio alone runs at full speed. The Ideator still writes everything; the
   stage shows only `* ` thoughts and names.
 
+### Exhibition loop
+
+- **Loop** in the control bar keeps runs coming. A run still ends only at the
+  threshold (the struggle is the point) or with Stop. After each run the
+  final stays `FINAL_SECONDS` (60), then the next run starts.
+- The next prompt is the visitors' choice waiting in **Up next** (one slot; a
+  later choice replaces it), otherwise one the machine picks at random from
+  the pool. Up next stands on the Maker stage.
+- `run.promptSource` records who chose the prompt: `"studio"`, `"visitor"` or
+  `"machine"`.
+- Stop ends the current run (best-of, as always); the loop goes on after the
+  pause. Untick Loop to end it.
+
 ### Attempt posters and the viewer
 
 - Each attempt is a poster: the image, attempt number, title, `promptScore` and
