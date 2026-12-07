@@ -100,7 +100,9 @@ prompt, the current approach, the latest attempt's rendered image, the Critic's
 feedback and the scores so far. Decide one of two things:
 
 - **Steer** (`"mode": "steer"`): the idea is right, the execution is stuck. Give
-  the Maker one concrete move the Critic's feedback does not already say.
+  the Maker one move the Critic's feedback does not already say. It is a
+  suggestion: the Maker is a designer and decides about form; it may follow,
+  adapt or reject it.
 - **Switch** (`"mode": "switch"`): the idea itself cannot reach the prompt.
   Choose an untried approach or propose a new one, as when switching concepts.
   Never choose a closed concept, and never a closed concept under a new name.
@@ -112,7 +114,7 @@ nothing after it:
 ```json
 {
   "mode": "steer",
-  "note": "the move the Maker should make next, 1–2 sentences",
+  "note": "the move you suggest to the Maker, 1–2 sentences",
   "say": "Maker, …",
   "approach": { "name": "…", "strategy": "…", "idea": "…", "principle": "…", "composition": "…" }
 }

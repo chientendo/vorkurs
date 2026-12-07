@@ -61,8 +61,12 @@ run; no page reload needed.
    and streamed live into the page, the rest (`- `) only into the log; then
    finds `APPROACH_COUNT` approaches to the prompt, chooses one itself and says
    why. Thoughts and all approaches are logged.
-2. **Maker** (convergent): turns the chosen approach into a composition (JSON)
-   and gives it a title.
+2. **Maker** (convergent): a designer, not an executor. Its prompt has a
+   compact design section (contrast, tension, weight and balance, relations,
+   gestalt, grid, empty space and edge). It thinks first in short lines
+   (`* ` key, shown live; `- ` detail), then answers with its own `grid`, the
+   composition (JSON) and a title. The approach's idea and principle bind it;
+   the form is its own.
 3. **Critic**, one call: sees only the rendered PNG and the original prompt,
    never the approach, the title or earlier attempts. It analyzes the work and
    gives `compositionScore` and `feelScore` (0–100, each with a reason) plus
@@ -75,13 +79,16 @@ run; no page reload needed.
    says how far the revision must go: `refine`, then `bold` after
    `BOLD_AFTER` (2) attempts without gain (at least half the shapes or the
    arrangement), then `radical` after `RADICAL_AFTER` (4) (rebuild, same
-   approach). The Critic's feedback is one or two concrete operations
-   (add, remove, move, scale, stretch, skew, rotate, swap fill, reorder),
-   at most 30 words, vocabulary only.
+   approach). The Critic's feedback is "Diagnosis: … Suggestion: …", at most
+   40 words, the suggestion optional and within the vocabulary. The Maker
+   takes a `stance` toward it and toward a `steer` note: `follow`, `adapt` or
+   `reject`, with `stanceReason`; with `adapt` or `reject` its `say` says so.
+   Rejecting does not lower the level.
 5. **Rescue:** after two attempts in a row without a better score (and once
    more before the concept closes), the Ideator is called with the prompt, the
    approach, the rendered image, the Critic's feedback and the scores. It
-   either gives one note for the next revision (`steer`) or, if the idea itself
+   either gives one note for the next revision (`steer`, a suggestion the
+   Maker weighs like feedback) or, if the idea itself
    is exhausted, closes the concept early and hands over a fresh approach
    (`switch`). At most two rescues per concept; a rescue never resets the
    stagnation count. Its thoughts are shown, its `say` is voiced, the note goes
@@ -125,10 +132,25 @@ Vocabulary 1.3:
       "fill": "black"
     }
   ],
+  "grid": { "columns": 6, "rows": 8, "margin": 150 },
+  "stance": "adapt",
+  "stanceReason": "…",
+  "changes": ["…"],
   "title": "At most five words",
   "say": "I …"
 }
 ```
+
+- `grid`: the Maker's own grid, in every answer, may change between
+  revisions. Columns and rows from the margin inward, no gutters. The code
+  saves it and counts `shapesOnGrid`: centre or an edge within 1 % of the
+  canvas width of a grid line, on both axes (skew and rotation ignored).
+  Information only; nothing snaps. **Show grid** in the viewer draws it; never
+  in downloads, the Critic's image or the show.
+- `stance`, `stanceReason`, `changes`: only in revisions. Missing grid,
+  stance or changes become warnings.
+- The Maker's answer begins with its thoughts; `extractJson` finds the JSON
+  after them. They are saved as `draft.thoughts`.
 
 - Canvas: `viewBox 0 0 2970 4200`, A3 portrait, 1 unit = 0.1 mm, origin top
   left, y down, white ground.
@@ -281,9 +303,10 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
   history below it, newest first.
   - Ideator: live key thoughts, the chosen approach, the reason and its `say`;
     the other approaches fold away. Rescues go here too.
-  - Maker: the newest work large, only the image and its title, shown as soon
-    as it is drawn (the score is in the Critic panel); after the run, the
-    final. Below, the posters grouped by concept, newest concept on top;
+  - Maker: while it thinks, its key thoughts live above the last work; then
+    the newest work large with its title, stance, `changes` and folded
+    thoughts, shown as soon as it is drawn (the score is in the Critic panel);
+    after the run, the final. Below, the posters grouped by concept, newest concept on top;
     there the newest work becomes a full poster too.
   - Critic: one compact critique per attempt: score, composition and feel
     scores with their reasons, feedback; the `analysis` folds open. A click
@@ -316,7 +339,8 @@ the operator console.
   greets every 2 s and gets the current state back; it has no controls.
 - **Ideator stage:** one key thought at a time, then the approach names, the
   chosen one stays. A rescue shows "steer" or "new concept" with the name.
-- **Maker stage:** the newest work and title; "Attempt n · time since the run
+- **Maker stage:** while the Maker thinks, one key thought at a time stands
+  where the work will appear; then the newest work and title; "Attempt n · time since the run
   started"; a field of thumbnails of every visible attempt that shrinks as it
   fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns).
 - **Critic stage:** the newest `promptScore`, very large, and the best of the
@@ -525,6 +549,8 @@ tables for anything with columns.
 | **ideation** | One Ideator answer: `thoughts`, `approaches`, `chosenIndex`, `reason`. A run has one per concept. | brainstorm |
 | **concept** | An approach the Maker works on: `number`, `approach`, `attemptCount`, `bestScore`, `rescueCount`, `isClosed`. | idea, direction |
 | **stagnation** | `STAGNATION_LIMIT` attempts in a row without a new best score; closes the concept. | plateau, stuck |
+| **stance** | The Maker's answer to feedback and a `steer` note: `follow`, `adapt` or `reject`, with `stanceReason`. | verdict, response |
+| **grid** | The Maker's declared grid: `columns`, `rows`, `margin`. | raster, layout |
 | **level** | How far a revision must go: `refine`, `bold` or `radical`, set by the code from attempts without gain. | mode, intensity |
 | **changes** | The Maker's list of what it changed in a revision, one line each. | diff, edits |
 | **rescue** | An Ideator answer while the Maker is stuck: thoughts, then `mode` (`steer` or `switch`), `note`, `say`, and `approach` for a switch. At most two per concept. | help, intervention |
@@ -576,7 +602,8 @@ decisions for the prototype, made on 4 Dec 2026:
 5. **Shapes may extend beyond the canvas** and are cropped by its edge. The
    concept required every shape to stay fully inside.
 6. **The machine may change its concept.** After 5 attempts without a better
-   score the Ideator picks another approach. A human keeps one idea.
+   score the Ideator picks another approach. A human keeps one idea. Within
+   a concept the Maker interprets the approach freely in form (7 Dec 2026).
 7. **Stopping by hand picks the best attempt.** The concept rules out any
    best-of; here it happens only when a run is stopped below the threshold,
    and the final says so.

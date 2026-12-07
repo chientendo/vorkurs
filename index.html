@@ -236,7 +236,7 @@
         padding: 0;
         background: none;
       }
-      .panel-current .poster > :not(svg, .title, .changes, .warning) {
+      .panel-current .poster > :not(svg, .title, .stance, .changes, .maker-thoughts, .warning) {
         display: none;
       }
       .panel-current .poster .title {
@@ -248,8 +248,13 @@
         margin: 0;
         padding-left: 1.2em;
       }
-      .drafts .changes {
+      .drafts :is(.stance, .changes, .maker-thoughts) {
         display: none;
+      }
+      /* A Maker thought stands where the work will appear. */
+      .stage-work .stage-thought {
+        align-self: center;
+        text-align: center;
       }
       textarea {
         width: 100%;
@@ -822,6 +827,7 @@
               Save SVG
             </button>
             <button id="savePngButton" type="button">Save PNG</button>
+            <button id="gridButton" type="button">Show grid</button>
           </div>
           <div class="viewer-judgement">
             <label>
@@ -1103,6 +1109,7 @@
       const viewerInfo = document.querySelector("#viewerInfo");
       const viewerCloseButton = document.querySelector("#viewerCloseButton");
       const saveSvgButton = document.querySelector("#saveSvgButton");
+      const gridButton = document.querySelector("#gridButton");
       const savePngButton = document.querySelector("#savePngButton");
       const reasonInput = document.querySelector("#reasonInput");
       const judgementText = document.querySelector("#judgementText");
@@ -1111,6 +1118,8 @@
 
       let currentRun = null;
       let viewerDraft = null;
+      // Viewer only: grid lines over the work, never in a download or the Critic's image.
+      let isGridShown = false;
       let isStopRequested = false;
       // Speech and the show's reading pace share one queue; callModel waits for it.
       let speechQueue = Promise.resolve();
@@ -1573,6 +1582,71 @@
         };
       }
 
+      const STANCES = ["follow", "adapt", "reject"];
+
+      // The Maker's own decisions besides the shapes; missing parts become warnings.
+      function readMakerDecisions(parsed, isRevision) {
+        const warnings = [];
+        const { columns, rows, margin } = parsed?.grid ?? {};
+        const isGridReadable =
+          Number.isInteger(columns) &&
+          columns >= 1 &&
+          Number.isInteger(rows) &&
+          rows >= 1 &&
+          Number.isFinite(margin) &&
+          margin >= 0 &&
+          margin * 2 < Math.min(CANVAS_WIDTH, CANVAS_HEIGHT);
+        if (!isGridReadable) warnings.push("No readable grid (columns, rows, margin).");
+        const decisions = {
+          grid: isGridReadable ? { columns, rows, margin } : null,
+          changes: Array.isArray(parsed?.changes)
+            ? parsed.changes.filter((change) => typeof change === "string")
+            : [],
+          stance: STANCES.includes(parsed?.stance) ? parsed.stance : "",
+          stanceReason: typeof parsed?.stanceReason === "string" ? parsed.stanceReason : "",
+        };
+        if (isRevision && !decisions.changes.length) warnings.push('No "changes" list.');
+        if (isRevision && !decisions.stance) warnings.push("No stance (follow, adapt or reject).");
+        return { ...decisions, warnings };
+      }
+
+      function getGridLines(grid) {
+        const lines = (length, count) =>
+          Array.from(
+            { length: count + 1 },
+            (unused, index) => grid.margin + ((length - 2 * grid.margin) * index) / count,
+          );
+        return { xs: lines(CANVAS_WIDTH, grid.columns), ys: lines(CANVAS_HEIGHT, grid.rows) };
+      }
+
+      // On the grid: centre or an edge near a vertical line, and the same for a
+      // horizontal one. shortcut: edges ignore skew and rotation; measure the
+      // drawn outline if this count turns out to matter.
+      function countShapesOnGrid(shapes, grid) {
+        const tolerance = CANVAS_WIDTH * 0.01;
+        const { xs, ys } = getGridLines(grid);
+        const isNear = (values, lines) =>
+          values.some((value) => lines.some((line) => Math.abs(value - line) <= tolerance));
+        return shapes.filter(
+          (shape) =>
+            isNear([shape.x - shape.width / 2, shape.x, shape.x + shape.width / 2], xs) &&
+            isNear([shape.y - shape.height / 2, shape.y, shape.y + shape.height / 2], ys),
+        ).length;
+      }
+
+      // Grid lines inside the work's SVG, for the viewer only; built from checked numbers.
+      function addGridToSvg(svg, grid) {
+        const { xs, ys } = getGridLines(grid);
+        const lines = [
+          ...xs.map((x) => `<line x1="${x}" y1="0" x2="${x}" y2="${CANVAS_HEIGHT}"/>`),
+          ...ys.map((y) => `<line x1="0" y1="${y}" x2="${CANVAS_WIDTH}" y2="${y}"/>`),
+        ].join("");
+        return svg.replace(
+          "</svg>",
+          `<g stroke="#0080ff" stroke-width="2" vector-effect="non-scaling-stroke">${lines}</g></svg>`,
+        );
+      }
+
       function describeDraftResult(draft) {
         if (!draft.isReadable) return "unreadable";
         if (draft.isEmpty) return "nothing visible";
@@ -1586,7 +1660,7 @@
           .slice(-HISTORY_LENGTH)
           .map(
             (draft) =>
-              `- Attempt ${draft.attempt} (${draft.level ?? "first"}), ${describeDraftResult(draft)}; changes: ${draft.changes?.join("; ") || "none listed"}`,
+              `- Attempt ${draft.attempt} (${draft.level ?? "first"}), ${describeDraftResult(draft)}${draft.stance ? `, ${draft.stance}` : ""}; changes: ${draft.changes?.join("; ") || "none listed"}`,
           );
         return [
           `Your last score: ${previousDraft.critique?.promptScore ?? "none"}. Best score of this concept: ${concept.bestScore ?? "none"}. Attempts in a row without a new best: ${concept.attemptsWithoutGain} of ${STAGNATION_LIMIT}.`,
@@ -1608,7 +1682,12 @@
         if (feedback) parts.push(`Feedback:\n${feedback}`);
         if (rescueNote) parts.push(`Ideator's note:\n${rescueNote}`);
         if (standing) parts.push(standing);
-        parts.push(previousDraft ? "Revise your composition." : "Create your composition.");
+        // The 8B left out stance and changes unless reminded here (test, 7 Dec 2026).
+        parts.push(
+          previousDraft
+            ? 'Revise your composition. Think first, then the JSON with "grid", "stance", "stanceReason", "changes", "shapes", "title" and "say".'
+            : 'Create your composition. Think first, then the JSON with "grid", "shapes", "title" and "say".',
+        );
         return parts.join("\n\n");
       }
 
@@ -1855,10 +1934,20 @@
             const level = previousDraft ? getChangeLevel(concept.attemptsWithoutGain) : null;
             setStatus(describeRun(run, `Maker: attempt ${attempt}${level ? ` · ${level}` : ""}`));
             const standing = previousDraft ? describeStanding(run, concept, previousDraft, level) : null;
+            // Live key thoughts stand above the last work until the new one replaces it.
+            const liveThoughtsText = document.createElement("p");
+            liveThoughtsText.className = "thoughts";
+            panels.maker.currentArea.prepend(liveThoughtsText);
+            const feedThoughts = createThoughtFeed("maker");
             const makerText = await callModel(run, "maker", {
               text: buildMakerMessage(prompt[run.language], approach, previousDraft, feedback, rescueNote, standing),
               imageBase64: previousImageBase64,
+              onText: (partialText) => {
+                liveThoughtsText.textContent = getKeyThoughts(partialText);
+                feedThoughts(partialText, false);
+              },
             });
+            feedThoughts(makerText, true);
             const makerCall = run.calls.at(-1);
             rescueNote = null;
             const parsed = extractJson(makerText);
@@ -1868,22 +1957,26 @@
               level,
               isReadable: parsed !== null,
               rawText: makerText,
+              thoughts: getThoughts(makerText),
             };
             run.drafts.push(draft);
             if (!draft.isReadable) {
               concept.attemptsWithoutGain += 1;
-              feedback = "Your previous answer could not be read as JSON. Answer with the JSON object only.";
+              feedback = "Your previous answer could not be read as JSON. End your answer with the JSON object in one fenced json block.";
               showCutOffWarning(run, makerCall, showMakerDraft(draft));
               continue;
             }
 
             Object.assign(draft, readComposition(parsed));
             draft.say = typeof parsed.say === "string" ? parsed.say : "";
-            draft.changes = Array.isArray(parsed.changes)
-              ? parsed.changes.filter((change) => typeof change === "string")
-              : [];
+            const { warnings: decisionWarnings, ...decisions } = readMakerDecisions(
+              parsed,
+              Boolean(previousDraft),
+            );
+            Object.assign(draft, decisions);
+            draft.warnings.push(...decisionWarnings);
+            if (draft.grid) draft.shapesOnGrid = countShapesOnGrid(draft.shapes, draft.grid);
             if (previousDraft) {
-              if (!draft.changes.length) draft.warnings.push('No "changes" list.');
               draft.change = measureChange(previousDraft.shapes, draft.shapes);
               if (draft.change.isIdentical) {
                 draft.warnings.push("Same shapes as the previous composition.");
@@ -2354,7 +2447,7 @@
           presenting: null,
           subtitles: { ideator: "", maker: "", critic: "" },
           ideator: { thought: "", approachNames: [], chosenIndex: -1, word: "", approachName: "" },
-          maker: { shapes: null, title: "", attempt: 0, label: "", thumbnails: [] },
+          maker: { shapes: null, title: "", attempt: 0, label: "", thought: "", thumbnails: [] },
           critic: { score: null, bestScore: null, label: "" },
         };
       }
@@ -2400,14 +2493,15 @@
       }
 
       // Key thoughts go on stage one by one, each as soon as its line is complete.
-      function createThoughtFeed() {
+      function createThoughtFeed(agentName = "ideator") {
         let shownCount = 0;
         return (text, isComplete) => {
           const lines = getKeyThoughts(text).split("\n").filter(Boolean);
           const readyLines = isComplete ? lines : lines.slice(0, -1);
           for (const line of readyLines.slice(shownCount)) {
-            queueStage("ideator", (state) => {
-              state.ideator = { ...createShowState().ideator, thought: line };
+            queueStage(agentName, (state) => {
+              if (agentName === "maker") state.maker.thought = line;
+              else state.ideator = { ...createShowState().ideator, thought: line };
             }, line);
           }
           shownCount = Math.max(shownCount, readyLines.length);
@@ -2557,11 +2651,12 @@
         const { maker } = state;
         makerLabelText.textContent = maker.label;
         makerTitleText.textContent = maker.title ? `“${maker.title}”` : "";
-        const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}`;
+        const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}/${maker.thought}`;
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
           makerWorkArea.replaceChildren();
-          if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
+          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought");
+          else if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
         }
         const thumbnailKey = `${state.runStartedAt}/${maker.thumbnails.length}/${thumbnailArea.clientWidth}`;
         if (thumbnailArea.dataset.key !== thumbnailKey) {
@@ -2696,15 +2791,17 @@
       function showMakerDraft(draft) {
         archiveMakerCurrent();
         const isVisible = draft.isReadable && !draft.isEmpty;
-        updateShow((state) => {
+        // Queued, so the work replaces the Maker's last thought on stage, not before it.
+        speechQueue = speechQueue.then(() => updateShow((state) => {
           state.maker.attempt = draft.attempt;
           state.maker.label = "";
+          state.maker.thought = "";
           state.presenting = "maker";
           if (!isVisible) return;
           state.maker.shapes = draft.shapes;
           state.maker.title = draft.title;
           state.maker.thumbnails.push(draft.shapes);
-        });
+        }));
         return showDraft(panels.maker.currentArea, draft);
       }
 
@@ -2760,9 +2857,17 @@
         }
         poster.insertAdjacentHTML("beforeend", draft.svg);
         if (draft.title) appendElement(poster, "p", `“${draft.title}”`, "title");
+        if (draft.stance) {
+          appendElement(poster, "p", `${draft.stance}: ${draft.stanceReason}`, "stance");
+        }
         if (draft.changes?.length) {
           const changesList = appendElement(poster, "ul", "", "changes");
           draft.changes.forEach((change) => appendElement(changesList, "li", change));
+        }
+        if (draft.thoughts) {
+          const details = appendElement(poster, "details", "", "maker-thoughts");
+          appendElement(details, "summary", "Thoughts");
+          appendElement(details, "p", draft.thoughts);
         }
         if (draft.isEmpty) {
           appendElement(
@@ -2788,7 +2893,9 @@
         const viewButton = appendElement(poster, "button", "View");
         viewButton.type = "button";
         // The View button stays for the keyboard; a click anywhere on the poster also opens it.
-        poster.addEventListener("click", () => openViewer(draft));
+        poster.addEventListener("click", (event) => {
+          if (!event.target.closest("details")) openViewer(draft);
+        });
         return poster;
       }
 
@@ -2797,10 +2904,23 @@
         viewerDraft = draft;
         showJudgement(draft);
         viewerHeading.textContent = `Attempt ${draft.attempt} · Concept ${draft.conceptNumber}`;
-        viewerWork.replaceChildren();
-        viewerWork.insertAdjacentHTML("beforeend", draft.svg);
+        showViewerWork();
         viewerInfo.replaceChildren();
         appendElement(viewerInfo, "p", `“${draft.title}”`);
+        if (draft.grid) {
+          appendElement(
+            viewerInfo,
+            "p",
+            `Grid ${draft.grid.columns} × ${draft.grid.rows}, margin ${draft.grid.margin} · ${draft.shapesOnGrid} of ${draft.shapes.length} shapes on it`,
+          );
+        }
+        if (draft.thoughts) {
+          appendElement(viewerInfo, "h3", "Maker's thoughts");
+          appendElement(viewerInfo, "p", draft.thoughts);
+        }
+        if (draft.stance) {
+          appendElement(viewerInfo, "p", `Stance: ${draft.stance}. ${draft.stanceReason}`);
+        }
         if (draft.changes?.length) {
           appendElement(viewerInfo, "p", `Changes (${draft.level}):\n${draft.changes.join("\n")}`);
         }
@@ -2825,6 +2945,17 @@
         draftDialog.showModal();
       }
 
+      function showViewerWork() {
+        const grid = viewerDraft.grid;
+        gridButton.disabled = !grid;
+        gridButton.textContent = isGridShown ? "Hide grid" : "Show grid";
+        viewerWork.replaceChildren();
+        viewerWork.insertAdjacentHTML(
+          "beforeend",
+          isGridShown && grid ? addGridToSvg(viewerDraft.svg, grid) : viewerDraft.svg,
+        );
+      }
+
       // "best of N attempts" stays in the text wherever the final is shown.
       function describeFinal(run) {
         const { final } = run;
@@ -2843,7 +2974,8 @@
         if (finalDraft) showDraft(record, finalDraft);
         setStatus(describeFinal(run));
         const { final } = run;
-        updateShow((state) => {
+        // Queued behind the drafts' stage steps, or one of them would cover the final.
+        speechQueue = speechQueue.then(() => updateShow((state) => {
           state.runFinishedAt = run.finishedAt ?? null;
           state.presenting = "maker";
           const selection = run.drafts.some(
@@ -2857,7 +2989,7 @@
           state.maker.shapes = final.shapes;
           state.maker.title = final.title;
           state.critic.score = final.promptScore;
-        });
+        }));
       }
 
       // A loaded run fills the panels as if it had just finished.
@@ -3002,6 +3134,7 @@
           } else if (step === "draft") {
             setStatus(`Replay · ${promptText} · attempt ${draft.attempt} of ${run.drafts.length}`);
             await replayThinking("maker");
+            createThoughtFeed("maker")(draft.rawText ?? "", true);
             const pendingPoster = showMakerDraft(draft);
             if (!draft.critique) continue;
             speak("maker", draft.say);
@@ -3392,6 +3525,32 @@
             "ideation concept draft1 rescue ideation concept draft2 final",
           "replay keeps the order of the run",
         );
+        const decisions = readMakerDecisions(
+          { grid: { columns: 3, rows: 4, margin: 0 }, stance: "reject", changes: ["x"] },
+          true,
+        );
+        check(
+          decisions.grid.columns === 3 &&
+            decisions.stance === "reject" &&
+            decisions.warnings.length === 0 &&
+            readMakerDecisions({ grid: { columns: 0, rows: 2, margin: 0 } }, true).warnings
+              .length === 3 &&
+            readMakerDecisions({ grid: { columns: 2, rows: 2, margin: 100 } }, false).warnings
+              .length === 0,
+          "Maker decisions read with warnings",
+        );
+        // Grid 3 × 4 without margin: lines every 990 across, every 1050 down.
+        check(
+          countShapesOnGrid(
+            [
+              { x: 990, y: 1050, width: 200, height: 200 },
+              { x: 1595, y: 2100, width: 1210, height: 400 },
+              { x: 1400, y: 1600, width: 100, height: 100 },
+            ],
+            decisions.grid,
+          ) === 2,
+          "shapes on the grid by centre or edge",
+        );
         check(
           getPromptLabel("Visualize a contradiction.") === "A contradiction" &&
             getPromptLabel("Visualisiere Einsamkeit.") === "Einsamkeit",
@@ -3623,6 +3782,10 @@
         invertButton.addEventListener("click", () =>
           document.documentElement.classList.toggle("is-inverted"),
         );
+        gridButton.addEventListener("click", () => {
+          isGridShown = !isGridShown;
+          showViewerWork();
+        });
         saveSvgButton.addEventListener("click", () =>
           downloadFile(`${getDraftFileStem(viewerDraft)}.svg`, viewerDraft.svg, "image/svg+xml"),
         );

@@ -22,18 +22,14 @@ edge and be cropped.
    space and edge.
 3. **Feel, 0–100:** how strongly the overall impression evokes the prompt: the
    mood, tension or quiet a viewer feels before analyzing anything.
-4. **Feedback** for the Maker: the one or two changes that would bring the
-   image closest to the prompt, at most 30 words. Each change names the
-   shape or shapes ("the large black triangle", "the three small circles"),
-   one operation and its target:
-   - add or remove shapes (which kind, how many, where),
-   - move (to a third, a corner or an edge of the canvas),
-   - scale (by a factor, e.g. "twice as large", "half the height"),
-   - stretch, skew or rotate (by how much),
-   - swap black and white, or change the order of overlap.
-   Only these operations exist. Never ask for curves, softer or organic forms,
-   texture, colour, grey, lines or anything else outside circles, squares and
-   triangles in black and white.
+4. **Feedback** for the Maker, at most 40 words, in two parts:
+   "Diagnosis: …" says what in the image works against the prompt and why,
+   naming the shapes you mean ("the large black triangle"). "Suggestion: …"
+   offers at most one change; it is optional, the Maker decides how to solve
+   the problem. Suggest only what circles, squares and triangles in black and
+   white can do: add, remove, move, scale, stretch, skew, rotate, swap black
+   and white, reorder. Never ask for curves, softer or organic forms, texture,
+   colour, grey or lines.
 5. **What you say:** one or two short spoken sentences to the Maker, as in a
    studio conversation, beginning with "Maker,". The core of your judgement,
    honest and direct. Do not read out numbers.
@@ -64,7 +60,7 @@ Write in {{OUTPUT_LANGUAGE}}. Answer with this JSON object only, no other text:
   "compositionReason": "1–2 sentences",
   "feelScore": 0,
   "feelReason": "1–2 sentences",
-  "feedback": "one or two concrete changes, at most 30 words",
+  "feedback": "Diagnosis: … Suggestion: …, at most 40 words",
   "say": "Maker, …"
 }
 ```
