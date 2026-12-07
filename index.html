@@ -698,6 +698,9 @@
         <input id="loadRunInput" type="file" accept=".json,application/json" />
       </label>
       <button id="replayButton" type="button" disabled>Replay</button>
+      <button id="archiveFinalButton" type="button" disabled>
+        Add final to archive
+      </button>
       <button id="downloadFinalButton" type="button" disabled>
         Download final (.svg)
       </button>
@@ -1034,6 +1037,7 @@
       const loopInput = document.querySelector("#loopInput");
       const videoButton = document.querySelector("#videoButton");
       const replayButton = document.querySelector("#replayButton");
+      const archiveFinalButton = document.querySelector("#archiveFinalButton");
       const loadRunInput = document.querySelector("#loadRunInput");
       const voiceSelects = {
         ideator: document.querySelector("#ideatorVoiceSelect"),
@@ -1997,7 +2001,41 @@
         run.finishedAt = new Date().toISOString();
         saveMemory(addApproaches(readMemory(), run));
         showFinal(run);
+        if (run.final) addFinalToArchive(run);
         await speechQueue;
+      }
+
+      // ---------- Archive ----------
+
+      // Only finals go to the archive, where people vote on them against human works.
+      // The server keeps one work per run, so posting a run twice is harmless.
+      async function addFinalToArchive(run) {
+        const models = Object.fromEntries(
+          Object.entries(run.agentConfig ?? {}).map(([agentName, config]) => [agentName, config.model]),
+        );
+        try {
+          const response = await fetch("/works", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              author: "machine",
+              promptId: run.prompt.id,
+              language: run.language ?? "en",
+              title: run.final.title,
+              shapes: run.final.shapes,
+              run: {
+                startedAt: run.startedAt,
+                attemptCount: run.drafts.length,
+                selection: run.final.selection,
+                models,
+              },
+            }),
+          });
+          if (!response.ok) throw new Error(`server answered ${response.status}`);
+          setStatus("Final added to the archive.");
+        } catch (error) {
+          setStatus(`Final not added to the archive: ${error.message}. Start server.py.`);
+        }
       }
 
       // ---------- Memory ----------
@@ -3661,11 +3699,14 @@
             downloadFinalButton.disabled = !currentRun.final;
             videoButton.disabled = currentRun.drafts.length === 0;
             replayButton.disabled = currentRun.drafts.length === 0;
+            archiveFinalButton.disabled = !currentRun.final;
           } catch (error) {
             setStatus(`Could not load run: ${error.message}`);
           }
           loadRunInput.value = "";
         });
+
+        archiveFinalButton.addEventListener("click", () => addFinalToArchive(currentRun));
 
         initDividers();
 
