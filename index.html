@@ -236,12 +236,20 @@
         padding: 0;
         background: none;
       }
-      .panel-current .poster > :not(svg, .title, .warning) {
+      .panel-current .poster > :not(svg, .title, .changes, .warning) {
         display: none;
       }
       .panel-current .poster .title {
         color: #000;
         text-align: center;
+      }
+      /* The Maker's changes stand under the newest work only. */
+      .changes {
+        margin: 0;
+        padding-left: 1.2em;
+      }
+      .drafts .changes {
+        display: none;
       }
       textarea {
         width: 100%;
@@ -845,6 +853,11 @@
       const SCORE_THRESHOLD = 95;
       // Attempts in a row without a new best score before the concept is switched.
       const STAGNATION_LIMIT = 5;
+      // Attempts without a new best before a revision must go bold, then radical.
+      const BOLD_AFTER = 2;
+      const RADICAL_AFTER = 4;
+      // Earlier attempts of the concept the Maker sees, as text.
+      const HISTORY_LENGTH = 3;
       const MAX_TITLE_WORDS = 5;
       // The agents write in the language chosen in Settings.
       const LANGUAGES = { en: "English", de: "German" };
@@ -925,6 +938,9 @@
         APPROACH_COUNT,
         SCORE_THRESHOLD,
         STAGNATION_LIMIT,
+        BOLD_AFTER,
+        RADICAL_AFTER,
+        HISTORY_LENGTH,
         MAX_TITLE_WORDS,
         CRITIC_IMAGE_HEIGHT,
         MEMORY_LENGTH,
@@ -1527,7 +1543,55 @@
 
       // ---------- The loop ----------
 
-      function buildMakerMessage(promptText, approach, previousDraft, feedback, rescueNote) {
+      function getChangeLevel(attemptsWithoutGain) {
+        if (attemptsWithoutGain >= RADICAL_AFTER) return "radical";
+        if (attemptsWithoutGain >= BOLD_AFTER) return "bold";
+        return "refine";
+      }
+
+      // Paired by list position: the Maker edits its own list, so order mostly holds.
+      function measureChange(previousShapes, shapes) {
+        const pairCount = Math.min(previousShapes.length, shapes.length);
+        let changedCount = 0;
+        let moveTotal = 0;
+        for (let index = 0; index < pairCount; index += 1) {
+          const before = previousShapes[index];
+          const after = shapes[index];
+          if (JSON.stringify(before) !== JSON.stringify(after)) changedCount += 1;
+          moveTotal += Math.hypot(after.x - before.x, after.y - before.y);
+        }
+        return {
+          addedCount: Math.max(0, shapes.length - previousShapes.length),
+          removedCount: Math.max(0, previousShapes.length - shapes.length),
+          changedCount,
+          averageMove: pairCount ? Math.round(moveTotal / pairCount) : 0,
+          isIdentical: JSON.stringify(previousShapes) === JSON.stringify(shapes),
+        };
+      }
+
+      function describeDraftResult(draft) {
+        if (!draft.isReadable) return "unreadable";
+        if (draft.isEmpty) return "nothing visible";
+        return `score ${draft.critique?.promptScore ?? "none"}`;
+      }
+
+      // Where the Maker stands in this concept, for a revision.
+      function describeStanding(run, concept, previousDraft, level) {
+        const lines = run.drafts
+          .filter((draft) => draft.conceptNumber === concept.number)
+          .slice(-HISTORY_LENGTH)
+          .map(
+            (draft) =>
+              `- Attempt ${draft.attempt} (${draft.level ?? "first"}), ${describeDraftResult(draft)}; changes: ${draft.changes?.join("; ") || "none listed"}`,
+          );
+        return [
+          `Your last score: ${previousDraft.critique?.promptScore ?? "none"}. Best score of this concept: ${concept.bestScore ?? "none"}. Attempts in a row without a new best: ${concept.attemptsWithoutGain} of ${STAGNATION_LIMIT}.`,
+          `Your last attempts:\n${lines.join("\n")}`,
+          `Level: ${level}`,
+        ].join("\n\n");
+      }
+
+      function buildMakerMessage(promptText, approach, previousDraft, feedback, rescueNote, standing) {
         const parts = [
           `Prompt: ${promptText}`,
           `Approach to realize:\n${JSON.stringify(approach, null, 2)}`,
@@ -1539,6 +1603,7 @@
         }
         if (feedback) parts.push(`Feedback:\n${feedback}`);
         if (rescueNote) parts.push(`Ideator's note:\n${rescueNote}`);
+        if (standing) parts.push(standing);
         parts.push(previousDraft ? "Revise your composition." : "Create your composition.");
         return parts.join("\n\n");
       }
@@ -1783,9 +1848,11 @@
           while (!isStopRequested && concept.attemptsWithoutGain < STAGNATION_LIMIT) {
             const attempt = run.drafts.length + 1;
             concept.attemptCount += 1;
-            setStatus(describeRun(run, `Maker: attempt ${attempt}`));
+            const level = previousDraft ? getChangeLevel(concept.attemptsWithoutGain) : null;
+            setStatus(describeRun(run, `Maker: attempt ${attempt}${level ? ` · ${level}` : ""}`));
+            const standing = previousDraft ? describeStanding(run, concept, previousDraft, level) : null;
             const makerText = await callModel(run, "maker", {
-              text: buildMakerMessage(prompt[run.language], approach, previousDraft, feedback, rescueNote),
+              text: buildMakerMessage(prompt[run.language], approach, previousDraft, feedback, rescueNote, standing),
               imageBase64: previousImageBase64,
             });
             const makerCall = run.calls.at(-1);
@@ -1794,6 +1861,7 @@
             const draft = {
               attempt,
               conceptNumber: concept.number,
+              level,
               isReadable: parsed !== null,
               rawText: makerText,
             };
@@ -1807,6 +1875,16 @@
 
             Object.assign(draft, readComposition(parsed));
             draft.say = typeof parsed.say === "string" ? parsed.say : "";
+            draft.changes = Array.isArray(parsed.changes)
+              ? parsed.changes.filter((change) => typeof change === "string")
+              : [];
+            if (previousDraft) {
+              if (!draft.changes.length) draft.warnings.push('No "changes" list.');
+              draft.change = measureChange(previousDraft.shapes, draft.shapes);
+              if (draft.change.isIdentical) {
+                draft.warnings.push("Same shapes as the previous composition.");
+              }
+            }
             draft.svg = renderSvg(draft.shapes);
             if (isBlankComposition(draft.shapes)) {
               concept.attemptsWithoutGain += 1;
@@ -2676,6 +2754,10 @@
         }
         poster.insertAdjacentHTML("beforeend", draft.svg);
         if (draft.title) appendElement(poster, "p", `“${draft.title}”`, "title");
+        if (draft.changes?.length) {
+          const changesList = appendElement(poster, "ul", "", "changes");
+          draft.changes.forEach((change) => appendElement(changesList, "li", change));
+        }
         if (draft.isEmpty) {
           appendElement(
             poster,
@@ -2693,7 +2775,9 @@
         const { critique } = draft;
         const warningMark = draft.warnings.length ? ` · !${draft.warnings.length}` : "";
         const scoreText = appendElement(poster, "p", `Score ${critique.promptScore}${warningMark}`, "score");
-        if (draft.warnings.length) scoreText.title = draft.warnings.join(" ");
+        scoreText.title = [draft.level && `Level: ${draft.level}.`, ...draft.warnings]
+          .filter(Boolean)
+          .join(" ");
         if (critique.feedback) appendElement(poster, "p", critique.feedback);
         const viewButton = appendElement(poster, "button", "View");
         viewButton.type = "button";
@@ -2711,6 +2795,9 @@
         viewerWork.insertAdjacentHTML("beforeend", draft.svg);
         viewerInfo.replaceChildren();
         appendElement(viewerInfo, "p", `“${draft.title}”`);
+        if (draft.changes?.length) {
+          appendElement(viewerInfo, "p", `Changes (${draft.level}):\n${draft.changes.join("\n")}`);
+        }
         const { critique } = draft;
         // Older runs have one model-given score and no sub-scores.
         appendElement(
@@ -3143,6 +3230,25 @@
             findPresetId({ ...DEFAULT_AGENT_CONFIG.maker, maxTokens: 1 }, "maker") ===
               "custom",
           "model switch recognizes its presets",
+        );
+        check(
+          getChangeLevel(0) === "refine" &&
+            getChangeLevel(BOLD_AFTER) === "bold" &&
+            getChangeLevel(RADICAL_AFTER) === "radical",
+          "revision level grows with attempts without gain",
+        );
+        const before = [
+          { kind: "circle", x: 0, y: 0 },
+          { kind: "square", x: 100, y: 100 },
+        ];
+        const change = measureChange(before, [{ kind: "circle", x: 300, y: 400 }]);
+        check(
+          change.removedCount === 1 &&
+            change.changedCount === 1 &&
+            change.averageMove === 500 &&
+            !change.isIdentical &&
+            measureChange(before, before.map((shape) => ({ ...shape }))).isIdentical,
+          "change between drafts",
         );
         check(
           getPromptLabel("Visualize a contradiction.") === "A contradiction" &&

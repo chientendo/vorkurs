@@ -68,8 +68,16 @@ run; no page reload needed.
    gives `compositionScore` and `feelScore` (0–100, each with a reason) plus
    feedback. **The code** computes `promptScore` as their rounded mean.
 4. Below `SCORE_THRESHOLD` (95) the Maker revises the same concept, with its
-   previous composition, the rendered image, the feedback and any rule
-   warnings.
+   previous composition, the rendered image, the feedback, any rule warnings,
+   its standing (last score, the concept's best, attempts without gain) and
+   its last `HISTORY_LENGTH` (3) attempts as text: level, result, changes.
+   It answers with a `changes` list first, then the shapes. The **level**
+   says how far the revision must go: `refine`, then `bold` after
+   `BOLD_AFTER` (2) attempts without gain (at least half the shapes or the
+   arrangement), then `radical` after `RADICAL_AFTER` (4) (rebuild, same
+   approach). The Critic's feedback is one or two concrete operations
+   (add, remove, move, scale, stretch, skew, rotate, swap fill, reorder),
+   at most 30 words, vocabulary only.
 5. **Rescue:** after two attempts in a row without a better score (and once
    more before the concept closes), the Ideator is called with the prompt, the
    approach, the rendered image, the Critic's feedback and the scores. It
@@ -153,6 +161,17 @@ answer counts as a failed attempt when it has no readable JSON, or when
 nothing on it would be visible: no black shape at all, since a white shape
 vanishes on the white ground. That second case skips the Critic — an empty
 page is never judged or scored.
+
+**Change between drafts.** Each revision saves `draft.level`,
+`draft.changes` and `draft.change`, measured against the previous scored draft
+of the concept by list position: `addedCount`, `removedCount`, `changedCount`,
+`averageMove` (units) and `isIdentical`. A missing `changes` list and
+identical shapes become warnings; nothing is rejected. The `changes` list
+stands under the newest work in the Maker panel and in the viewer; the level
+shows in the run strip and on the score's hover. Not shown in the show view.
+Baseline before this, 295 revisions from 25 saved runs (7 Dec 2026): 10 %
+identical, median 40 % of shapes changed, median movement 0, score change
+median 0.
 
 ## Models
 
@@ -493,6 +512,8 @@ tables for anything with columns.
 | **ideation** | One Ideator answer: `thoughts`, `approaches`, `chosenIndex`, `reason`. A run has one per concept. | brainstorm |
 | **concept** | An approach the Maker works on: `number`, `approach`, `attemptCount`, `bestScore`, `rescueCount`, `isClosed`. | idea, direction |
 | **stagnation** | `STAGNATION_LIMIT` attempts in a row without a new best score; closes the concept. | plateau, stuck |
+| **level** | How far a revision must go: `refine`, `bold` or `radical`, set by the code from attempts without gain. | mode, intensity |
+| **changes** | The Maker's list of what it changed in a revision, one line each. | diff, edits |
 | **rescue** | An Ideator answer while the Maker is stuck: thoughts, then `mode` (`steer` or `switch`), `note`, `say`, and `approach` for a switch. At most two per concept. | help, intervention |
 | **thoughts** | The Ideator's short lines before its JSON: `* ` lines are key and shown live, `- ` lines are detail for the log. | reasoning, chain of thought, log |
 | **shape** | One placed form: `kind`, `x`, `y`, `width`, `height`, `skew`, `rotation`, `fill`. | element, item, figure, object |
