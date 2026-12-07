@@ -670,6 +670,7 @@
         Load run (.json)
         <input id="loadRunInput" type="file" accept=".json,application/json" />
       </label>
+      <button id="replayButton" type="button" disabled>Replay</button>
       <button id="downloadFinalButton" type="button" disabled>
         Download final (.svg)
       </button>
@@ -886,6 +887,8 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
+      // Replay, not saved with a run: how long each model call seems to think.
+      const REPLAY_THINKING_MS = 2000;
       // Up next arrival on the stages: the bar slides in from the right, rests, leaves left.
       const ARRIVAL_MS = { slide: 1000, rest: 2000, leave: 600 };
       // Show view and #choose; the studio itself stays English.
@@ -1041,6 +1044,7 @@
       const languageSelect = document.querySelector("#languageSelect");
       const loopInput = document.querySelector("#loopInput");
       const videoButton = document.querySelector("#videoButton");
+      const replayButton = document.querySelector("#replayButton");
       const loadRunInput = document.querySelector("#loadRunInput");
       const voiceSelects = {
         ideator: document.querySelector("#ideatorVoiceSelect"),
@@ -2134,6 +2138,7 @@
         downloadRunButton.disabled = true;
         downloadFinalButton.disabled = true;
         videoButton.disabled = true;
+        replayButton.disabled = true;
         try {
           await runLoop(prompt, promptSource);
         } catch (error) {
@@ -2144,6 +2149,7 @@
           downloadRunButton.disabled = !currentRun;
           downloadFinalButton.disabled = !currentRun?.final;
           videoButton.disabled = !currentRun?.drafts.length;
+          replayButton.disabled = !currentRun?.drafts.length;
         }
       }
 
@@ -2858,16 +2864,8 @@
       function showLoadedRun(run) {
         clearPanels();
         resetShow(run);
-        const ideations = run.ideations ?? [run.ideation].filter(Boolean);
-        const firstChoice = ideations[0]?.approaches?.[ideations[0].chosenIndex];
-        // Runs from before concepts had exactly one.
-        const concepts = run.concepts ?? [
-          {
-            number: 1,
-            approach: firstChoice ?? { name: "–" },
-            bestScore: pickBestDraft(run.drafts)?.critique.promptScore ?? null,
-          },
-        ];
+        const ideations = getRunIdeations(run);
+        const concepts = getRunConcepts(run);
         const ideationNumbers = getIdeationConceptNumbers(ideations, concepts);
         const showIdeations = (conceptNumber) =>
           ideations.forEach((ideation, index) => {
@@ -2896,6 +2894,130 @@
         showIdeations(null);
         showFinal(run);
         setStatus(`Loaded run · ${run.prompt.en} · ${describeFinal(run)}`);
+      }
+
+      function getRunIdeations(run) {
+        return run.ideations ?? [run.ideation].filter(Boolean);
+      }
+
+      // Runs from before concepts had exactly one.
+      function getRunConcepts(run) {
+        const [firstIdeation] = getRunIdeations(run);
+        const firstChoice = firstIdeation?.approaches?.[firstIdeation.chosenIndex];
+        return (
+          run.concepts ?? [
+            {
+              number: 1,
+              approach: firstChoice ?? { name: "–" },
+              bestScore: pickBestDraft(run.drafts)?.critique.promptScore ?? null,
+            },
+          ]
+        );
+      }
+
+      // A saved run in the order it happened: ideation, concept, drafts with
+      // their rescues, final. Older rescues without an attempt open their concept.
+      function getReplaySteps(run) {
+        const ideations = getRunIdeations(run);
+        const concepts = getRunConcepts(run);
+        const ideationNumbers = getIdeationConceptNumbers(ideations, concepts);
+        const rescues = run.rescues ?? [];
+        const steps = [];
+        const addIdeations = (conceptNumber) =>
+          ideations.forEach((ideation, index) => {
+            if (ideationNumbers[index] !== conceptNumber) return;
+            steps.push({ step: "ideation", ideation, isSwitch: index > 0 });
+          });
+        for (const concept of concepts) {
+          addIdeations(concept.number);
+          for (const rescue of rescues) {
+            if (rescue.conceptNumber === concept.number && !rescue.attempt) {
+              steps.push({ step: "rescue", rescue });
+            }
+          }
+          steps.push({ step: "concept", concept });
+          for (const draft of run.drafts.filter((known) => known.conceptNumber === concept.number)) {
+            steps.push({ step: "draft", draft });
+            for (const rescue of rescues.filter((known) => known.attempt === draft.attempt)) {
+              steps.push({ step: "rescue", rescue });
+            }
+          }
+        }
+        addIdeations(null);
+        steps.push({ step: "final" });
+        return steps;
+      }
+
+      // Stands in for a model call: the panel and stage think, then the answer shows.
+      async function replayThinking(agentName) {
+        await speechQueue;
+        const { panelElement } = panels[agentName];
+        panelElement.classList.add("is-thinking");
+        updateShow((state) => {
+          state.working = agentName;
+          state.workingSince = Date.now();
+          state.presenting = agentName;
+        });
+        await new Promise((resolve) => setTimeout(resolve, REPLAY_THINKING_MS));
+        panelElement.classList.remove("is-thinking");
+        updateShow((state) => {
+          state.working = null;
+        });
+      }
+
+      // Plays a saved run again with the live loop's display and voices, no model.
+      // Stop jumps to the end.
+      async function replayRun(run) {
+        clearPanels();
+        // The show's clock counts from the replay, not from the original run.
+        resetShow({ ...run, startedAt: new Date().toISOString() });
+        const promptText = run.prompt[run.language ?? "en"];
+        const steps = getReplaySteps(run);
+        for (const { step, ideation, isSwitch, rescue, concept, draft } of steps) {
+          if (isStopRequested) {
+            speechSynthesis.cancel();
+            showLoadedRun(run);
+            return;
+          }
+          if (step === "ideation" || step === "rescue") {
+            const answer = ideation ?? rescue;
+            const heading =
+              ideation?.heading ??
+              (rescue.attempt ? `Rescue after attempt ${rescue.attempt}` : "Rescue");
+            setStatus(`Replay · ${promptText} · Ideator: ${heading}`);
+            await replayThinking("ideator");
+            const { record, thoughtsText } = startIdeatorRecord(heading);
+            thoughtsText.textContent = getKeyThoughts(answer.rawText ?? "");
+            createThoughtFeed()(answer.rawText ?? "", true);
+            if (ideation) {
+              showIdeation(record, ideation);
+              stageIdeation(ideation, isSwitch);
+            } else {
+              showRescue(record, rescue);
+              stageRescue(rescue);
+            }
+            speak("ideator", answer.say);
+          } else if (step === "concept") {
+            showConcept(concept);
+          } else if (step === "draft") {
+            setStatus(`Replay · ${promptText} · attempt ${draft.attempt} of ${run.drafts.length}`);
+            await replayThinking("maker");
+            const pendingPoster = showMakerDraft(draft);
+            if (!draft.critique) continue;
+            speak("maker", draft.say);
+            await replayThinking("critic");
+            const poster = showDraft(panels.maker.currentArea, draft);
+            poster.classList.add("is-scored");
+            pendingPoster.replaceWith(poster);
+            showCritique(draft);
+            speak("critic", draft.critique.say);
+          } else {
+            await speechQueue;
+            showFinal(run);
+            setStatus(`Replay done · ${promptText} · ${describeFinal(run)}`);
+          }
+        }
+        await speechQueue;
       }
 
       // Runs keep ideations apart from concepts: the approach an ideation chose
@@ -3250,6 +3372,26 @@
             measureChange(before, before.map((shape) => ({ ...shape }))).isIdentical,
           "change between drafts",
         );
+        const replaySteps = getReplaySteps({
+          ideations: [
+            { chosenIndex: 0, approaches: [{ name: "A" }] },
+            { chosenIndex: 0, approaches: [{ name: "B" }] },
+          ],
+          concepts: [
+            { number: 1, approach: { name: "A" } },
+            { number: 2, approach: { name: "B" } },
+          ],
+          rescues: [{ conceptNumber: 1, attempt: 1 }],
+          drafts: [
+            { attempt: 1, conceptNumber: 1 },
+            { attempt: 2, conceptNumber: 2 },
+          ],
+        }).map(({ step, draft }) => (draft ? `${step}${draft.attempt}` : step));
+        check(
+          replaySteps.join(" ") ===
+            "ideation concept draft1 rescue ideation concept draft2 final",
+          "replay keeps the order of the run",
+        );
         check(
           getPromptLabel("Visualize a contradiction.") === "A contradiction" &&
             getPromptLabel("Visualisiere Einsamkeit.") === "Einsamkeit",
@@ -3345,6 +3487,24 @@
           continueLoop();
         });
 
+        replayButton.addEventListener("click", async () => {
+          isStopRequested = false;
+          runButton.disabled = true;
+          replayButton.disabled = true;
+          videoButton.disabled = true;
+          stopButton.disabled = false;
+          try {
+            await replayRun(currentRun);
+          } catch (error) {
+            setStatus(`Replay failed: ${error.message}`);
+          } finally {
+            runButton.disabled = false;
+            replayButton.disabled = false;
+            videoButton.disabled = false;
+            stopButton.disabled = true;
+          }
+        });
+
         videoButton.addEventListener("click", async () => {
           videoButton.disabled = true;
           runButton.disabled = true;
@@ -3372,6 +3532,7 @@
             downloadRunButton.disabled = false;
             downloadFinalButton.disabled = !currentRun.final;
             videoButton.disabled = currentRun.drafts.length === 0;
+            replayButton.disabled = currentRun.drafts.length === 0;
           } catch (error) {
             setStatus(`Could not load run: ${error.message}`);
           }

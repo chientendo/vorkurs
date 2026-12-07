@@ -271,7 +271,7 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 ### Panels
 
 - On top, the **control bar**: prompt, Run, Stop, Mute, downloads, Load run,
-  timelapse, Invert, and Settings as a fold-out.
+  Replay, timelapse, Invert, and Settings as a fold-out.
 - Below it, the **run strip**: prompt, concept, its best score, attempts
   without gain (`2/5`), the agent at work, and while a call runs its model,
   seconds and characters. When the run ends it shows the final and how it was
@@ -427,6 +427,19 @@ the operator console.
   panels as if it had just finished; then the video and downloads work on it.
   Older runs with one model-given `matchScore` get a `critique` whose
   `promptScoreSource` says so; they have no composition and feel scores.
+
+### Replay
+
+- **Replay** in the control bar plays the current run again, usually one
+  opened with **Load run**: the same steps in the same order (ideation,
+  concept, each draft and its critique, rescues, final), with thinking
+  headers, key thoughts, voices and show pacing as in a live run. No model is
+  called, so Ollama need not run.
+- Each model call is stood in for by `REPLAY_THINKING_MS` (2 s) of
+  "thinking". The voices and language are the current Settings, not the
+  run's. The show clock counts from the replay's start.
+- **Stop** jumps to the end and shows the whole run. A replay changes
+  nothing: no memory, no new run data.
 
 ### Debugging
 
