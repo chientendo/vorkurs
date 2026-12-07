@@ -293,9 +293,9 @@ the operator console.
   has a fixed height sized for about 150 characters; a longer line scrolls up
   once within its reading time.
 - A new visitor choice runs across the stages as a wave (0.3 s apart): a
-  black bar fills the prompt line, "Up next: …" slides in from the right,
-  rests at the left edge, then leaves to the left with the bar
-  (`ARRIVAL_MS`). Skipped with reduced motion.
+  black bar with "Up next: …" right-aligned slides into the prompt line from
+  the right, rests, then leaves to the left (`ARRIVAL_MS`). Skipped with
+  reduced motion.
 - The working, speaking or presenting stage is bright, the others dimmed; a
   thinking stage's header turns black with "thinking · m:ss". After a run
   every stage stays bright until the next run starts.

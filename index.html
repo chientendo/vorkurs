@@ -529,22 +529,17 @@
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      /* A new visitor choice: the bar and its text run once, then hide again. */
-      .stage-arrival-bar,
-      .stage-arrival-text {
+      /* A new visitor choice: the bar with its text runs through once. */
+      .stage-arrival {
         position: absolute;
         inset: 0;
-        visibility: hidden;
-      }
-      .stage-arrival-bar {
-        background: #000;
-        transform-origin: left;
-      }
-      .stage-arrival-text {
         margin: 0;
         padding: 1cqh 3cqw;
         font-size: 2cqh;
+        text-align: right;
+        background: #000;
         color: #fff;
+        visibility: hidden;
       }
       .stage-body {
         flex: 1;
@@ -752,8 +747,7 @@
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
-          <div class="stage-arrival-bar"></div>
-          <p class="stage-arrival-text"></p>
+          <p class="stage-arrival"></p>
         </div>
         <div class="stage-body"></div>
         <p class="stage-subtitle"></p>
@@ -765,8 +759,7 @@
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
-          <div class="stage-arrival-bar"></div>
-          <p class="stage-arrival-text"></p>
+          <p class="stage-arrival"></p>
         </div>
         <div class="stage-body">
           <p class="stage-label" id="makerLabelText"></p>
@@ -784,8 +777,7 @@
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
-          <div class="stage-arrival-bar"></div>
-          <p class="stage-arrival-text"></p>
+          <p class="stage-arrival"></p>
         </div>
         <div class="stage-body">
           <p class="stage-score" id="scoreText"></p>
@@ -878,8 +870,8 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
-      // Up next arrival on the stages: bar fills, text slides in, rests, both leave.
-      const ARRIVAL_MS = { fill: 600, slide: 1000, rest: 2000, leave: 600, stagger: 300 };
+      // Up next arrival on the stages: the bar slides in from the right, rests, leaves left.
+      const ARRIVAL_MS = { slide: 1000, rest: 2000, leave: 600, stagger: 300 };
       // Show view and #choose; the studio itself stays English.
       const SHOW_LABELS = {
         en: {
@@ -1047,8 +1039,7 @@
               timerText: stageElement.querySelector(".stage-timer"),
               promptText: stageElement.querySelector(".stage-prompt"),
               upNextText: stageElement.querySelector(".stage-up-next"),
-              arrivalBar: stageElement.querySelector(".stage-arrival-bar"),
-              arrivalText: stageElement.querySelector(".stage-arrival-text"),
+              arrivalBar: stageElement.querySelector(".stage-arrival"),
               bodyArea: stageElement.querySelector(".stage-body"),
               subtitleText: stageElement.querySelector(".stage-subtitle"),
             },
@@ -2356,38 +2347,30 @@
         );
       }
 
-      // Bar fills, text eases in from the right, rests, both leave to the left;
+      // The bar with its text eases in from the right, rests, leaves to the left;
       // a wave from stage to stage.
       function playArrival(text) {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const { fill, slide, rest, leave, stagger } = ARRIVAL_MS;
-        const total = fill + slide + rest + leave;
-        const at = (ms) => ms / total;
+        const { slide, rest, leave, stagger } = ARRIVAL_MS;
+        const total = slide + rest + leave;
         AGENT_NAMES.forEach((agentName, index) => {
-          const { stageElement, arrivalBar, arrivalText } = stages[agentName];
-          const width = arrivalBar.parentElement.clientWidth;
-          arrivalText.textContent = text;
-          const timing = { duration: total, delay: index * stagger };
-          arrivalBar.animate(
-            [
-              { visibility: "visible", transform: "scaleX(0)" },
-              { visibility: "visible", transform: "scaleX(1)", offset: at(fill) },
-              { visibility: "visible", transform: "none", offset: at(fill + slide + rest), easing: "ease-in" },
-              { visibility: "visible", transform: "translateX(-100%)" },
-            ],
-            timing,
-          );
+          const { stageElement, arrivalBar } = stages[agentName];
+          arrivalBar.textContent = text;
           // Lit while it plays, or a dimmed stage would show the bar grey.
           stageElement.classList.add("is-arriving");
-          const animation = arrivalText.animate(
+          const animation = arrivalBar.animate(
             [
-              { visibility: "visible", transform: `translateX(${width}px)` },
-              { visibility: "visible", transform: `translateX(${width}px)`, offset: at(fill), easing: "ease-out" },
-              { visibility: "visible", transform: "none", offset: at(fill + slide) },
-              { visibility: "visible", transform: "none", offset: at(fill + slide + rest), easing: "ease-in" },
-              { visibility: "visible", transform: `translateX(${-width}px)` },
+              { visibility: "visible", transform: "translateX(100%)", easing: "ease-out" },
+              { visibility: "visible", transform: "none", offset: slide / total },
+              {
+                visibility: "visible",
+                transform: "none",
+                offset: (slide + rest) / total,
+                easing: "ease-in",
+              },
+              { visibility: "visible", transform: "translateX(-100%)" },
             ],
-            timing,
+            { duration: total, delay: index * stagger },
           );
           animation.onfinish = () => stageElement.classList.remove("is-arriving");
         });
