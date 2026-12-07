@@ -538,9 +538,9 @@ stopped run's final is a best-of; the stations say so.
   have both. The pair whose works have the fewest votes comes first, never the
   same pair twice in a row unless it is the only one. A/B order is random.
   Titles are always shown.
-- First "Which is more creative? A / Equal / B", then "Which one is from the
-  AI? A / Don't know / B", then the reveal: Human or AI under each, for the
-  machine with its attempt count and how the final was chosen.
+- First "Which feels more creative to you? A / Equal / B", then "Which one
+  is from the AI? A / Don't know / B", then the reveal: Human or AI under each,
+  for the machine with its attempt count and how the final was chosen.
 - The vote is saved at the reveal. Skip takes a new pair without a vote.
 - Idle: 90 s on a question, 30 s on the reveal, then a new pair (and English).
 
