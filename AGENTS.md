@@ -356,8 +356,8 @@ the operator console.
 - The studio window owns the show state and sends it to every show window on
   the same computer through `BroadcastChannel("vorkurs-show")`. A show window
   greets every 2 s and gets the current state back; it has no controls.
-- **Ideator stage:** one key thought at a time, then the approach names, the
-  chosen one stays. A rescue shows "steer" or "new concept" with the name.
+- **Ideator stage:** one key thought at a time, then the approach names under
+  "presents n approaches", then "chooses one" while the chosen one stays. A rescue shows "steer" or "new concept" with the name.
 - **Maker stage:** while the Maker thinks, one key thought at a time stands
   where the work will appear; then the newest work and title; "Attempt n · time since the run
   started"; a field of thumbnails of every visible attempt that shrinks as it

@@ -600,6 +600,12 @@
         font-size: 7cqh;
         line-height: 1.1;
       }
+      /* Says what the Ideator does with the list: presents, then chooses. */
+      .stage-step {
+        margin: 0 0 1cqh;
+        font-size: 2.6cqh;
+        color: var(--secondary);
+      }
       .stage-approaches {
         margin: 0;
         padding-left: 1.4em;
@@ -941,6 +947,8 @@
           composition: "Composition",
           feel: "Feel",
           upNext: "Up next",
+          presents: "presents {n} approaches",
+          chooses: "chooses one",
           steer: "steer",
           newConcept: "new concept",
           final: "Final",
@@ -958,6 +966,8 @@
           composition: "Komposition",
           feel: "Wirkung",
           upNext: "Als Nächstes",
+          presents: "stellt {n} Ansätze vor",
+          chooses: "wählt einen",
           steer: "Kurskorrektur",
           newConcept: "neues Konzept",
           final: "Ergebnis",
@@ -2754,6 +2764,14 @@
         if (ideator.word) appendElement(bodyArea, "p", ideator.word, "stage-word");
         if (ideator.approachName) appendElement(bodyArea, "p", ideator.approachName, "stage-thought");
         if (ideator.approachNames.length > 0) {
+          appendElement(
+            bodyArea,
+            "p",
+            ideator.chosenIndex < 0
+              ? showLabels.presents.replace("{n}", ideator.approachNames.length)
+              : showLabels.chooses,
+            "stage-step",
+          );
           const list = appendElement(bodyArea, "ol", "", "stage-approaches");
           ideator.approachNames.forEach((name, index) => {
             const isChosen = index === ideator.chosenIndex;
