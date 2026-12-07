@@ -109,7 +109,10 @@ def load_folder(folder):
         return []
     items = []
     for path in sorted(folder.glob("*.json")):
-        item = json.loads(path.read_text())
+        # macOS puts "._" metadata files next to each file on non-Mac drives.
+        if path.name.startswith("."):
+            continue
+        item = json.loads(path.read_text(encoding="utf-8"))
         item["isPilot"] = item["createdAt"] < PILOT_UNTIL
         items.append(item)
     return items
@@ -117,7 +120,7 @@ def load_folder(folder):
 
 def save(folder, item):
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / f"{item['id']}.json").write_text(json.dumps(item, ensure_ascii=False, indent=2))
+    (folder / f"{item['id']}.json").write_text(json.dumps(item, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -217,7 +220,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not ID_PATTERN.fullmatch(work_id) or not path.exists():
             self.send_error(404)
             return
-        work = json.loads(path.read_text())
+        work = json.loads(path.read_text(encoding="utf-8"))
         work["isHidden"] = bool(body.get("isHidden", True))
         save(WORKS_FOLDER, work)
         self.send_json(work)
