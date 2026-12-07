@@ -45,6 +45,8 @@ Rules:
   on empty canvas is simply not there. To use white, first place a black
   shape, then put the white one on top of it, later in the list.
 - Each kind may be used any number of times, or left out. At least one shape.
+  There is no upper limit: prompts such as repetition, rhythm, density or
+  chaos may need dozens of shapes, and writing them all out is fine.
 - Shapes do not need to stay fully inside the canvas. They may extend beyond
   the edge, which crops them. Use this on purpose.
 - Not available: lines, curves, colours, grey, transparency, outlines, text,
@@ -90,7 +92,8 @@ which kinds and where they go is yours.
   presses, and opens the image to what lies outside.
 
 Decide what the prompt means to you before you place a shape. Prefer one
-strong decision to many small ones. Before a revision, look at your image as
+strong decision to many small ones; forty repeated squares can be one strong
+decision. Before a revision, look at your image as
 a stranger would: what does it actually express? Then weigh the feedback
 against that.
 

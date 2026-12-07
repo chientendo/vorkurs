@@ -925,6 +925,8 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
+      // Key thoughts are voiced quieter and faster than a spoken line.
+      const THOUGHT_VOICE = { rate: 1.1, volume: 0.6 };
       // Replay, not saved with a run: how long each model call seems to think.
       const REPLAY_THINKING_MS = 2000;
       // Up next arrival on the stages: the bar slides in from the right, rests, leaves left.
@@ -2458,6 +2460,14 @@
           state.speaking = agentName;
           state.presenting = agentName;
         });
+        return playVoice(agentName, text).then(() => {
+          sayText.textContent = "";
+          updateShow(clearSubtitle(agentName));
+        });
+      }
+
+      // The agent's voice; resolves when the line has been said.
+      function playVoice(agentName, text, { rate = 1, volume = 1 } = {}) {
         return new Promise((resolve) => {
           const utterance = new SpeechSynthesisUtterance(text);
           const voice = speechSynthesis
@@ -2467,10 +2477,10 @@
             utterance.voice = voice;
             utterance.lang = voice.lang;
           }
+          utterance.rate = rate;
+          utterance.volume = volume;
           const finish = () => {
             clearTimeout(timer);
-            sayText.textContent = "";
-            updateShow(clearSubtitle(agentName));
             resolve();
           };
           // shortcut: also finishes after a generous timeout, because some browsers never fire "end".
@@ -2574,13 +2584,18 @@
       }
 
       // One step on stage. The loop waits for it as for speech, but only while a show is open.
-      function queueStage(agentName, change, text) {
+      // isVoiced: a key thought, said aloud quieter and a little faster than a line.
+      function queueStage(agentName, change, text, isVoiced = false) {
         speechQueue = speechQueue.then(async () => {
           updateShow((state) => {
             state.presenting = agentName;
             change(state);
           });
-          if (isShowOpen()) await new Promise((resolve) => setTimeout(resolve, getReadingMs(text)));
+          const canSpeak = isVoiced && !muteInput.checked && "speechSynthesis" in window;
+          await Promise.all([
+            isShowOpen() ? new Promise((resolve) => setTimeout(resolve, getReadingMs(text))) : null,
+            canSpeak ? playVoice(agentName, text, THOUGHT_VOICE) : null,
+          ]);
         });
         return speechQueue;
       }
@@ -2596,7 +2611,7 @@
               if (agentName === "maker") state.maker.thought = line;
               else if (agentName === "critic") state.critic.thought = line;
               else state.ideator = { ...createShowState().ideator, thought: line };
-            }, line);
+            }, line, true);
           }
           shownCount = Math.max(shownCount, readyLines.length);
         };

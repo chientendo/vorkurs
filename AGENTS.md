@@ -288,8 +288,10 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 
 - Every agent answers with `say`: one or two spoken sentences. Ideator and
   Critic speak to the Maker ("Maker, …"); the Maker explains what it made or
-  changed, without addressing the Critic. That `say` is the only thing an agent
-  voices; thoughts, titles and scores are never spoken.
+  changed, without addressing the Critic. Each agent also voices its key
+  thoughts (`* ` lines) as they appear, in the same voice but quieter and a
+  little faster (`THOUGHT_VOICE`); detail thoughts, titles and scores are
+  never spoken. Mute silences both.
 - The page speaks with the browser's built-in voices (Web Speech API), one per
   agent, chosen under Settings and saved with the run (`run.voices`).
 - Speech sets the pace: `callModel` waits until everything queued has been
