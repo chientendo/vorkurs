@@ -1512,6 +1512,11 @@
         return (end === -1 ? text : text.slice(0, end)).trim();
       }
 
+      // For display only: the key marker goes, the run log keeps it.
+      function formatThoughts(text) {
+        return text.replace(/^\* /gm, "");
+      }
+
       // Key thoughts are marked with "* "; the run log keeps every line.
       function getKeyThoughts(text) {
         const lines = getThoughts(text)
@@ -2965,7 +2970,7 @@
         if (critique.thoughts) {
           const thoughtsDetails = appendElement(record, "details");
           appendElement(thoughtsDetails, "summary", "Thoughts");
-          appendElement(thoughtsDetails, "p", critique.thoughts);
+          appendElement(thoughtsDetails, "p", formatThoughts(critique.thoughts));
         }
         const details = appendElement(record, "details");
         appendElement(details, "summary", "Analysis");
@@ -2998,7 +3003,7 @@
         if (draft.thoughts) {
           const details = appendElement(poster, "details", "", "maker-thoughts");
           appendElement(details, "summary", "Thoughts");
-          appendElement(details, "p", draft.thoughts);
+          appendElement(details, "p", formatThoughts(draft.thoughts));
         }
         if (draft.isEmpty) {
           appendElement(
@@ -3047,7 +3052,7 @@
         }
         if (draft.thoughts) {
           appendElement(viewerInfo, "h3", "Maker's thoughts");
-          appendElement(viewerInfo, "p", draft.thoughts);
+          appendElement(viewerInfo, "p", formatThoughts(draft.thoughts));
         }
         if (draft.stance) {
           appendElement(viewerInfo, "p", `Stance: ${draft.stance}. ${draft.stanceReason}`);
@@ -3066,7 +3071,7 @@
         );
         if (critique.thoughts) {
           appendElement(viewerInfo, "h3", "Critic's thoughts");
-          appendElement(viewerInfo, "p", critique.thoughts);
+          appendElement(viewerInfo, "p", formatThoughts(critique.thoughts));
         }
         appendElement(viewerInfo, "h3", "Analysis");
         appendElement(viewerInfo, "p", critique.analysis || "None.");
@@ -3539,6 +3544,7 @@
         check(getKeyThoughts("- only detail\n- more") === "only detail", "first line stands in");
         check(getKeyThoughts("* partial") === "partial", "key line while streaming");
         check(getKeyThoughts("") === "", "no thoughts yet");
+        check(formatThoughts("* key\n- detail") === "key\n- detail", "key marker hidden in display");
         check(extractJson('- hmm\n```json\n{"a":3}\n```').a === 3, "JSON after thoughts");
         const { shapes, warnings } = readComposition({
           title: "Test",
