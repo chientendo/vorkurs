@@ -34,6 +34,8 @@ wins over the default: use "Reset config" to get the default back.
 
 - Self-check: <http://localhost:8080/#selfcheck> shows "Self-check passed." or
   the failing check.
+  The stations have their own: `draw.html#selfcheck`, `vote.html#selfcheck`,
+  `archive.html#selfcheck`.
 - Opening `index.html` by double-click does not work: browsers block loading
   `agents/*.md` from `file://`.
 
@@ -41,14 +43,22 @@ wins over the default: use "Reset config" to get the default back.
 
 | File | What it is |
 | --- | --- |
-| `index.html` | Everything that runs: markup, style, script. |
+| `index.html` | The studio: the machine loop, show view and `#choose`. |
+| `draw.html` | The design station: people draw a work by hand. |
+| `vote.html` | The voting station: a human and a machine work, side by side. |
+| `archive.html` | The archive: every work, ranked, and the numbers wall. |
+| `shared.js` | Canvas, vocabulary, prompt pool, `readComposition`, `renderSvg`; used by all pages. |
+| `style.css` | Font faces and the stations' look. |
 | `agents/ideator.md` | System prompt of the Ideator. |
 | `agents/maker.md` | System prompt of the Maker. |
 | `agents/critic.md` | System prompt of the Critic. |
 | `assets/SpaceGrotesk-*.ttf` | Page font: Regular, Medium, Bold (SIL OFL, see `assets/OFL.txt`). |
-| `server.py` | Serves this folder on port 8080 and holds the visitors' next prompt (`/next-prompt`). Python standard library only. |
+| `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`) and stores works and votes in `data/`. Python standard library only. |
 | `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
+
+`data/` (works and votes, one JSON file each) is made by `server.py` and stays
+out of git.
 
 `{{NAME}}` in an agent file is replaced with the constant of the same name
 from `SETTINGS` in `index.html`. Change numbers there, never in the agent
@@ -488,6 +498,105 @@ the operator console.
 - **Stop** jumps to the end and shows the whole run. A replay changes
   nothing: no memory, no new run data.
 
+## Stations and archive
+
+Next to the studio, people draw too, and visitors vote on human against machine
+works. All stations run from the same `server.py`, in a browser on the same
+network: `http://<mac name>:8080/draw.html`, `/vote.html`, `/archive.html`.
+Stations default to English and have an EN/DE switch.
+
+### Design station (`draw.html`)
+
+- iPad (touch) or mouse, pointer events. A3 portrait, the same vocabulary as
+  the machine.
+- **Start:** the station offers the prompt with the fewest human works;
+  "Choose another prompt" lists the pool. The prompt a person starts drawing
+  on is posted to `/next-prompt`, so the machine works on it next.
+- **Drawing:** Circle, Square, Triangle add a shape in the middle. Drag a
+  shape to move it. The selected shape has three handles: the corner for size,
+  the top to skew, the one above to turn (snaps to 15°). Black / White, To
+  front / To back, Delete, Undo. The controls keep the rules: size within
+  `MIN_SIZE`–`MAX_SIZE`, skew within ±`MAX_SKEW`, no mirroring. Shapes may
+  leave the paper; the grey room around it shows the cropped parts faintly.
+- **Finish** needs at least one black shape. Then a title of at most
+  `MAX_TITLE_WORDS` (5) words, required. One work per visitor, no time limit.
+- Saved: shapes, title, `promptId`, `language`, `durationSeconds` (from
+  Start drawing to Save) and `editCount` (every gesture, button and undo).
+- Idle reset: 3 min without a touch while drawing or titling discards the work;
+  90 s on the end screen or the prompt list starts over, in English.
+
+### Machine works
+
+Only a run's final goes to the archive. The studio posts it when a run ends.
+For an older run: Load run, then **Add final to archive**. The server keeps
+one work per run (`run.startedAt`), so sending one twice is harmless. A
+stopped run's final is a best-of; the stations say so.
+
+### Voting station (`vote.html`)
+
+- One human and one machine work on the same prompt, only for prompts that
+  have both. The pair whose works have the fewest votes comes first, never the
+  same pair twice in a row unless it is the only one. A/B order is random.
+  Titles are always shown.
+- First "Which is more creative? A / Equal / B", then "Which one is from the
+  AI? A / Don't know / B", then the reveal: Human or AI under each, for the
+  machine with its attempt count and how the final was chosen.
+- The vote is saved at the reveal. Skip takes a new pair without a vote.
+- Idle: 90 s on a question, 30 s on the reveal, then a new pair (and English).
+
+### Archive (`archive.html`)
+
+- **Numbers wall:** which side people found more creative (human, AI, equal)
+  and how often a guess recognised the AI, each with its count.
+- **Gallery** by category and prompt. Within a prompt, works are ranked by
+  their share of votes won, once they have `MIN_VOTES_FOR_RANK` (3) votes;
+  "equal" counts as half a win. Each work shows title, origin and votes.
+- Refreshes every 10 s. `archive.html#admin` adds **Hide** / **Show again** per
+  work. Hidden works leave the gallery, the voting and the numbers; their file
+  stays.
+- **Pilot:** works and votes made before `PILOT_UNTIL` in `server.py` are
+  pilot data (`isPilot`, computed when read). Their numbers never mix with the
+  exhibition's; until the exhibition has votes, the wall shows the pilot's,
+  labelled. Set `PILOT_UNTIL` before opening day.
+
+### Server and data
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /next-prompt`, `POST /next-prompt` | The visitors' choice for the machine's next prompt. |
+| `GET /works` | All works, hidden ones left out (`?all` includes them). |
+| `POST /works` | Adds a work; checks author, title, prompt id, language and shapes. |
+| `GET /votes`, `POST /votes` | All votes; adds one. |
+| `POST /works/<id>/hide` | `{ "isHidden": true }` hides a work, `false` shows it again. |
+
+A work:
+
+```json
+{
+  "id": "20261207T100327-4b318d",
+  "createdAt": "2026-12-07T10:03:27+00:00",
+  "author": "human",
+  "promptId": "distance",
+  "language": "de",
+  "title": "At most five words",
+  "shapes": [],
+  "durationSeconds": 31,
+  "editCount": 7,
+  "isHidden": false
+}
+```
+
+A machine work has no `durationSeconds` or `editCount` but
+`run: { startedAt, attemptCount, selection, models }`. Its title may be
+longer, since the Maker's title is not corrected.
+
+A vote: `id`, `createdAt`, `workIds` (A, B in the order shown), `creative`
+(`"a"`, `"b"` or `"equal"`), `guess` (`"a"`, `"b"` or `"unknown"`),
+`language`. No personal data.
+
+The server checks only the shape of the data. Anyone on the station network
+can post works or hide them: keep that network closed.
+
 ### Debugging
 
 - The run strip ticks during every call: agent, model, seconds, characters
@@ -513,9 +622,8 @@ Lazy senior developer rules (Ponytail):
   `// shortcut: <the limit>, <when to upgrade>`.
 - New non-trivial logic (a parser, a branch in the loop, geometry) gets a check
   in `runSelfCheck()`.
-- Keep `index.html` as one file. Split only when it really hurts, e.g. above
-  ~800 lines of script or when the human drawing station is added. Then:
-  `style.css`, `shared.js`, one file per station.
+- One HTML file per page, script and page-only style inside it. What more than
+  one page needs goes to `shared.js` or `style.css`, nothing else.
 
 Never cut:
 
@@ -602,8 +710,12 @@ tables for anything with columns.
 | **timelapse** | The video built from a run's drafts. | recording, movie |
 | **final** | The draft that counts, with `selection` saying how it was chosen. | result, best, output |
 | **run** | One pass of the loop for one prompt, saved as JSON. | session, job, experiment |
-| **author** | `"human"` or `"machine"`. Reserved for the voting station. | origin, source |
-| **vote** | One audience judgement. Reserved for the voting station. | rating |
+| **author** | `"human"` or `"machine"`: who made a work. | origin, source |
+| **work** | One finished composition in the archive: a person's from the design station or a run's final. | entry, submission, piece |
+| **station** | A page for visitors: design station, voting station, archive. | kiosk, terminal |
+| **pair** | One human and one machine work on the same prompt, shown at the voting station. | match, duel |
+| **vote** | One visitor's answers on a pair: `creative` and `guess`. | rating |
+| **pilot** | Works and votes from before `PILOT_UNTIL`; counted apart. | test data, beta |
 | **memory** | What the page keeps across runs: `approaches` and `judgements`. | history, knowledge |
 | **judgement** | A person's verdict on one attempt in the viewer: `verdict` (`good` or `weak`), `reason`, with the Critic's `analysis` and `promptScore`. | rating, like, review |
 

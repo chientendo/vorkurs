@@ -32,6 +32,11 @@ added under Settings; it stays in this browser's `localStorage`.
 
 Self-check: <http://localhost:8080/#selfcheck>
 
+Stations for visitors, from the same server: `draw.html` (people draw a work),
+`vote.html` (human against machine, which is more creative, which is the AI)
+and `archive.html` (all works and the numbers). Works and votes are stored in
+`data/`, outside git.
+
 `AGENTS.md` is the full documentation: the loop, the composition format, the
 model config, the vocabulary and the decisions behind them.
 
