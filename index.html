@@ -1248,7 +1248,9 @@
             {
               model: config.model,
               max_tokens: config.maxTokens,
-              temperature: config.temperature,
+              // Newer Claude models reject temperature; leave it out of the config for them.
+              ...(config.temperature === undefined ? {} : { temperature: config.temperature }),
+              ...(config.effort ? { output_config: { effort: config.effort } } : {}),
               system,
               messages: [{ role: "user", content }],
             },

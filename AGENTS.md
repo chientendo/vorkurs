@@ -162,9 +162,10 @@ Each agent has its own entry in the agent config (Settings, JSON):
 | --- | --- |
 | `provider` | `"anthropic"` or `"openaiCompatible"` |
 | `model` | model name of that provider |
-| `temperature` | sampling temperature |
+| `temperature` | sampling temperature; optional, left out of the request when missing |
 | `maxTokens` | answer length limit |
 | `baseUrl` | only for `openaiCompatible`, e.g. `http://localhost:11434/v1` |
+| `effort` | optional, only for `anthropic`; sent as `output_config.effort` (`low` to `max`). Claude Opus 5.5 and Sonnet 5.5 always think and reject `temperature`: leave `temperature` out for them, and give `maxTokens` room for the thinking. |
 | `reasoningEffort` | optional, only for `openaiCompatible`; sent as `reasoning_effort`. `"none"` turns hidden thinking off (Ollama), so it cannot use up `maxTokens` and leave an empty answer. |
 
 The config and the filled agent prompts are saved with every run.
@@ -172,11 +173,11 @@ The config and the filled agent prompts are saved with every run.
 Claude instead of the local model (per agent):
 
 ```json
-"critic": {
+"maker": {
   "provider": "anthropic",
-  "model": "claude-sonnet-5-5",
-  "temperature": 0,
-  "maxTokens": 4000
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "maxTokens": 16000
 }
 ```
 
