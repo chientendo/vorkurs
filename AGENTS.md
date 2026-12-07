@@ -87,8 +87,10 @@ run; no page reload needed.
    `critic.md` (steps 2–3 and the JSON), `computePromptScore`,
    `describeSubscores`, the critique object in `runLoop` and the Critic stage
    line (`renderCriticStage`, `SHOW_LABELS`).
-4. Below `SCORE_THRESHOLD` (95) the Maker revises the same concept, with its
-   previous composition, the rendered image, the feedback, any rule warnings,
+4. Below `SCORE_THRESHOLD` (95) the Maker revises the same concept. It always
+   revises the concept's **best** draft so far (`isBetterDraft`), not the
+   last one: a worse attempt is set aside, and the Maker is told so. It gets
+   that best draft, its rendered image, its feedback, any rule warnings,
    its standing (last score, the concept's best, attempts without gain) and
    its last `HISTORY_LENGTH` (3) attempts as text: level, result, changes.
    It answers with a `changes` list first, then the shapes. The **level**
@@ -204,8 +206,8 @@ vanishes on the white ground. That second case skips the Critic — an empty
 page is never judged or scored.
 
 **Change between drafts.** Each revision saves `draft.level`,
-`draft.changes` and `draft.change`, measured against the previous scored draft
-of the concept by list position: `addedCount`, `removedCount`, `changedCount`,
+`draft.changes` and `draft.change`, measured against the draft it revised (the
+concept's best so far) by list position: `addedCount`, `removedCount`, `changedCount`,
 `averageMove` (units) and `isIdentical`. A missing `changes` list and
 identical shapes become warnings; nothing is rejected. The `changes` list
 stands under the newest work in the Maker panel and in the viewer; the level

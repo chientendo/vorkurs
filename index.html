@@ -1531,8 +1531,16 @@
         return `score ${draft.critique?.promptScore ?? "none"}`;
       }
 
+      // Revisions build on the concept's best scored draft, so a bad attempt does not drag the next one down.
+      function isBetterDraft(draft, baseDraft) {
+        const score = draft.critique?.promptScore;
+        if (!baseDraft) return true;
+        const baseScore = baseDraft.critique?.promptScore;
+        return Number.isFinite(score) && (!Number.isFinite(baseScore) || score > baseScore);
+      }
+
       // Where the Maker stands in this concept, for a revision.
-      function describeStanding(run, concept, previousDraft, level) {
+      function describeStanding(run, concept, baseDraft, lastDraft, level) {
         const lines = run.drafts
           .filter((draft) => draft.conceptNumber === concept.number)
           .slice(-HISTORY_LENGTH)
@@ -1540,21 +1548,25 @@
             (draft) =>
               `- Attempt ${draft.attempt} (${draft.level ?? "first"}), ${describeDraftResult(draft)}${draft.stance ? `, ${draft.stance}` : ""}; changes: ${draft.changes?.join("; ") || "none listed"}`,
           );
+        const setAside =
+          lastDraft && lastDraft !== baseDraft
+            ? ` Your last attempt (${lastDraft.attempt}) ${describeDraftResult(lastDraft)}, below your best: it is set aside, and you revise your best composition, attempt ${baseDraft.attempt}, with its feedback.`
+            : "";
         return [
-          `Your last score: ${previousDraft.critique?.promptScore ?? "none"}. Best score of this concept: ${concept.bestScore ?? "none"}. Attempts in a row without a new best: ${concept.attemptsWithoutGain} of ${STAGNATION_LIMIT}.`,
+          `Your last score: ${lastDraft?.critique?.promptScore ?? "none"}. Best score of this concept: ${concept.bestScore ?? "none"}. Attempts in a row without a new best: ${concept.attemptsWithoutGain} of ${STAGNATION_LIMIT}.${setAside}`,
           `Your last attempts:\n${lines.join("\n")}`,
           `Level: ${level}`,
         ].join("\n\n");
       }
 
-      function buildMakerMessage(promptText, approach, previousDraft, feedback, rescueNote, standing) {
+      function buildMakerMessage(promptText, approach, baseDraft, feedback, rescueNote, standing) {
         const parts = [
           `Prompt: ${promptText}`,
           `Approach to realize:\n${JSON.stringify(approach, null, 2)}`,
         ];
-        if (previousDraft) {
+        if (baseDraft) {
           parts.push(
-            `Your previous composition (its rendered image is attached):\n${JSON.stringify({ shapes: previousDraft.shapes, title: previousDraft.title })}`,
+            `The composition you revise, your best of this concept so far (its rendered image is attached):\n${JSON.stringify({ shapes: baseDraft.shapes, title: baseDraft.title })}`,
           );
         }
         if (feedback) parts.push(`Feedback:\n${feedback}`);
@@ -1562,7 +1574,7 @@
         if (standing) parts.push(standing);
         // The 8B left out stance and changes unless reminded here (test, 7 Dec 2026).
         parts.push(
-          previousDraft
+          baseDraft
             ? 'Revise your composition. Think first, then the JSON with "grid", "stance", "stanceReason", "changes", "shapes", "title" and "say".'
             : 'Create your composition. Think first, then the JSON with "grid", "shapes", "title" and "say".',
         );
@@ -1801,25 +1813,29 @@
           };
 
           // A new concept starts fresh: no earlier drafts for the Maker.
-          let previousDraft = null;
-          let previousImageBase64 = null;
+          let baseDraft = null;
+          let baseImageBase64 = null;
+          let baseFeedback = null;
+          let lastDraft = null;
           let feedback = null;
           let rescueNote = null;
           let didRescueSwitch = false;
           while (!isStopRequested && concept.attemptsWithoutGain < STAGNATION_LIMIT) {
             const attempt = run.drafts.length + 1;
             concept.attemptCount += 1;
-            const level = previousDraft ? getChangeLevel(concept.attemptsWithoutGain) : null;
+            const level = baseDraft ? getChangeLevel(concept.attemptsWithoutGain) : null;
             setStatus(describeRun(run, `Maker: attempt ${attempt}${level ? ` · ${level}` : ""}`));
-            const standing = previousDraft ? describeStanding(run, concept, previousDraft, level) : null;
+            const standing = baseDraft
+              ? describeStanding(run, concept, baseDraft, lastDraft, level)
+              : null;
             // Live key thoughts stand above the last work until the new one replaces it.
             const liveThoughtsText = document.createElement("p");
             liveThoughtsText.className = "thoughts";
             panels.maker.currentArea.prepend(liveThoughtsText);
             const feedThoughts = createThoughtFeed("maker");
             const makerText = await callModel(run, "maker", {
-              text: buildMakerMessage(prompt[run.language], approach, previousDraft, feedback, rescueNote, standing),
-              imageBase64: previousImageBase64,
+              text: buildMakerMessage(prompt[run.language], approach, baseDraft, feedback, rescueNote, standing),
+              imageBase64: baseImageBase64,
               onText: (partialText) => {
                 liveThoughtsText.textContent = getKeyThoughts(partialText);
                 feedThoughts(partialText, false);
@@ -1849,15 +1865,15 @@
             draft.say = typeof parsed.say === "string" ? parsed.say : "";
             const { warnings: decisionWarnings, ...decisions } = readMakerDecisions(
               parsed,
-              Boolean(previousDraft),
+              Boolean(baseDraft),
             );
             Object.assign(draft, decisions);
             draft.warnings.push(...decisionWarnings);
             if (draft.grid) draft.shapesOnGrid = countShapesOnGrid(draft.shapes, draft.grid);
-            if (previousDraft) {
-              draft.change = measureChange(previousDraft.shapes, draft.shapes);
+            if (baseDraft) {
+              draft.change = measureChange(baseDraft.shapes, draft.shapes);
               if (draft.change.isIdentical) {
-                draft.warnings.push("Same shapes as the previous composition.");
+                draft.warnings.push("Same shapes as the composition it revises.");
               }
             }
             draft.svg = renderSvg(draft.shapes);
@@ -1926,10 +1942,16 @@
               break;
             }
             concept.lastFeedback = draft.critique.feedback;
-            feedback = [
-              draft.critique.feedback || "The critique could not be read.",
-              ...draft.warnings.map((warning) => `Rule warning: ${warning}`),
-            ].join("\n");
+            lastDraft = draft;
+            if (isBetterDraft(draft, baseDraft)) {
+              baseDraft = draft;
+              baseImageBase64 = imageBase64;
+              baseFeedback = [
+                draft.critique.feedback || "The critique could not be read.",
+                ...draft.warnings.map((warning) => `Rule warning: ${warning}`),
+              ].join("\n");
+            }
+            feedback = baseFeedback;
             if (shouldRescue(concept) && !isStopRequested) {
               const rescue = await rescueConcept(
                 run,
@@ -1959,8 +1981,6 @@
               }
               rescueNote = rescue.note;
             }
-            previousDraft = draft;
-            previousImageBase64 = imageBase64;
           }
           showConceptHeading();
 
@@ -3468,6 +3488,16 @@
             findPresetId({ ...DEFAULT_AGENT_CONFIG.maker, maxTokens: 1 }, "maker") ===
               "custom",
           "model switch recognizes its presets",
+        );
+        const withScore = (promptScore) => ({ critique: { promptScore } });
+        check(
+          isBetterDraft(withScore(40), null) &&
+            isBetterDraft(withScore(60), withScore(50)) &&
+            !isBetterDraft(withScore(50), withScore(50)) &&
+            !isBetterDraft(withScore(28), withScore(93)) &&
+            !isBetterDraft(withScore(NaN), withScore(10)) &&
+            isBetterDraft(withScore(10), withScore(NaN)),
+          "revisions build on the concept's best draft",
         );
         check(
           getChangeLevel(0) === "refine" &&
