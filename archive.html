@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VORKURS · archive</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .station {
+        -webkit-user-select: auto;
+        user-select: auto;
+      }
+      main {
+        padding: 2rem 2rem 4rem;
+      }
+      .page-title {
+        font-size: 1rem;
+        color: var(--secondary);
+        padding-right: 8rem;
+      }
+      .numbers {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+        gap: 2rem;
+        margin: 1.5rem 0 3rem;
+      }
+      .numbers h2 {
+        font-size: 1.1rem;
+        margin-bottom: 0.5rem;
+      }
+      .number-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2rem;
+      }
+      .number {
+        display: flex;
+        flex-direction: column;
+      }
+      .number strong {
+        font-size: 3.5rem;
+        font-weight: 500;
+        line-height: 1;
+      }
+      .number-note {
+        margin-top: 0.5rem;
+        font-size: 0.85rem;
+        color: var(--secondary);
+      }
+      .pilot-note {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+      .station .category-title {
+        margin-top: 3rem;
+        font-size: 1rem;
+        color: var(--secondary);
+      }
+      .prompt-title {
+        margin: 1rem 0 0.75rem;
+        font-size: 1.6rem;
+      }
+      .works {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        gap: 1.5rem;
+      }
+      .work-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        font-size: 0.85rem;
+      }
+      .work-card .work-image {
+        width: 100%;
+        margin-bottom: 0.4rem;
+      }
+      .work-card.is-hidden {
+        opacity: 0.35;
+      }
+      .work-title {
+        font-size: 1.05rem;
+        font-weight: 500;
+      }
+      .work-rank {
+        font-weight: 700;
+      }
+      .work-card button {
+        min-height: 2.2em;
+        margin-top: 0.3rem;
+        font-size: 0.85rem;
+      }
+      .self-check-text {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        margin: 0;
+        padding: 0.5rem 1rem;
+        background: #000;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body class="station">
+    <div class="language-switch">
+      <button id="englishButton" type="button" aria-pressed="true">EN</button>
+      <button id="germanButton" type="button" aria-pressed="false">DE</button>
+    </div>
+    <main>
+      <h1 class="page-title" data-label="title"></h1>
+      <div id="numbersArea" class="numbers"></div>
+      <div id="galleryArea"></div>
+    </main>
+
+    <script src="shared.js"></script>
+    <script>
+      "use strict";
+
+      const LABELS = {
+        en: {
+          title: "VORKURS · archive of human and machine works",
+          preference: "Which is more creative?",
+          guess: "Which one is from the AI?",
+          human: "Human",
+          machine: "AI",
+          equal: "Equal",
+          recognised: "recognised the AI",
+          votes: "votes: {n}",
+          guessNote: "of {n} guesses; {u} said they don't know",
+          noVotes: "No votes yet.",
+          pilot: "Pilot, before the exhibition",
+          pilotTag: "pilot",
+          won: "won {share} of {n} votes",
+          fewVotes: "{n} of {min} votes needed for a rank",
+          reached: "{n} attempts, the Critic scored it 95 or more",
+          bestOf: "{n} attempts, the best one, stopped by hand",
+          empty: "No works yet.",
+          hide: "Hide",
+          show: "Show again",
+          hidden: "hidden",
+        },
+        de: {
+          title: "VORKURS · Archiv der Werke von Menschen und Maschine",
+          preference: "Welches ist kreativer?",
+          guess: "Welches stammt von der KI?",
+          human: "Mensch",
+          machine: "KI",
+          equal: "Gleich",
+          recognised: "erkannten die KI",
+          votes: "Stimmen: {n}",
+          guessNote: "von {n} Tipps; {u} wussten es nicht",
+          noVotes: "Noch keine Stimmen.",
+          pilot: "Pilot, vor der Ausstellung",
+          pilotTag: "Pilot",
+          won: "gewann {share} von {n} Stimmen",
+          fewVotes: "{n} von {min} Stimmen für einen Rang",
+          reached: "{n} Versuche, der Critic gab 95 oder mehr",
+          bestOf: "{n} Versuche, der beste, von Hand gestoppt",
+          empty: "Noch keine Werke.",
+          hide: "Ausblenden",
+          show: "Wieder zeigen",
+          hidden: "ausgeblendet",
+        },
+      };
+
+      // A work is ranked once it has been in this many votes.
+      const MIN_VOTES_FOR_RANK = 3;
+      const REFRESH_MS = 10_000;
+      const isAdmin = location.hash === "#admin";
+
+      let language = "en";
+      let works = [];
+      let votes = [];
+
+      // ---------- Numbers ----------
+
+      function formatShare(part, whole) {
+        return `${Math.round((100 * part) / whole)} %`;
+      }
+
+      // "Equal" counts as half a win for both works.
+      function getWorkStats(votes) {
+        const stats = new Map();
+        for (const vote of votes) {
+          vote.workIds.forEach((workId, index) => {
+            const entry = stats.get(workId) ?? { voteCount: 0, wins: 0 };
+            entry.voteCount += 1;
+            if (vote.creative === "equal") entry.wins += 0.5;
+            else if (vote.creative === ["a", "b"][index]) entry.wins += 1;
+            stats.set(workId, entry);
+          });
+        }
+        return stats;
+      }
+
+      // Votes on works that are gone or hidden do not count.
+      function countVotes(votes, worksById) {
+        const counts = { voteCount: 0, human: 0, machine: 0, equal: 0, guessCount: 0, correct: 0, unknown: 0 };
+        for (const vote of votes) {
+          const pair = vote.workIds.map((workId) => worksById.get(workId));
+          if (pair.some((work) => !work)) continue;
+          const humanLetter = pair[0].author === "human" ? "a" : "b";
+          counts.voteCount += 1;
+          if (vote.creative === "equal") counts.equal += 1;
+          else if (vote.creative === humanLetter) counts.human += 1;
+          else counts.machine += 1;
+          if (vote.guess === "unknown") {
+            counts.unknown += 1;
+          } else {
+            counts.guessCount += 1;
+            if (vote.guess !== humanLetter) counts.correct += 1;
+          }
+        }
+        return counts;
+      }
+
+      function rankWorks(works, stats) {
+        const isRanked = (work) => (stats.get(work.id)?.voteCount ?? 0) >= MIN_VOTES_FOR_RANK;
+        const share = (work) => stats.get(work.id).wins / stats.get(work.id).voteCount;
+        const ranked = works
+          .filter(isRanked)
+          .sort(
+            (a, b) =>
+              share(b) - share(a) || stats.get(b.id).voteCount - stats.get(a.id).voteCount,
+          );
+        const unranked = works
+          .filter((work) => !isRanked(work))
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        return [...ranked, ...unranked];
+      }
+
+      // ---------- Display ----------
+
+      function getLabel(key, values = {}) {
+        return Object.entries(values).reduce(
+          (text, [name, value]) => text.replace(`{${name}}`, value),
+          LABELS[language][key],
+        );
+      }
+
+      function appendNumber(parent, value, label) {
+        const number = appendElement(parent, "div", "", "number");
+        appendElement(number, "strong", value);
+        appendElement(number, "span", label);
+      }
+
+      function showCounts(parent, counts) {
+        const preference = appendElement(parent, "section");
+        appendElement(preference, "h2", getLabel("preference"));
+        if (counts.voteCount === 0) {
+          appendElement(preference, "p", getLabel("noVotes"), "number-note");
+          return;
+        }
+        const preferenceRow = appendElement(preference, "div", "", "number-row");
+        for (const key of ["human", "machine", "equal"]) {
+          appendNumber(preferenceRow, formatShare(counts[key], counts.voteCount), getLabel(key));
+        }
+        appendElement(preference, "p", getLabel("votes", { n: counts.voteCount }), "number-note");
+
+        const guess = appendElement(parent, "section");
+        appendElement(guess, "h2", getLabel("guess"));
+        const guessRow = appendElement(guess, "div", "", "number-row");
+        appendNumber(
+          guessRow,
+          counts.guessCount ? formatShare(counts.correct, counts.guessCount) : "–",
+          getLabel("recognised"),
+        );
+        appendElement(
+          guess,
+          "p",
+          getLabel("guessNote", { n: counts.guessCount, u: counts.unknown }),
+          "number-note",
+        );
+      }
+
+      // Pilot votes never mix with the exhibition's; until the exhibition has votes,
+      // the wall shows the pilot's, labelled as such.
+      function showNumbers(worksById) {
+        numbersArea.replaceChildren();
+        const exhibitionCounts = countVotes(votes.filter((vote) => !vote.isPilot), worksById);
+        const pilotCounts = countVotes(votes.filter((vote) => vote.isPilot), worksById);
+        if (exhibitionCounts.voteCount === 0 && pilotCounts.voteCount > 0) {
+          appendElement(numbersArea, "p", getLabel("pilot"), "pilot-note");
+          showCounts(numbersArea, pilotCounts);
+          return;
+        }
+        showCounts(numbersArea, exhibitionCounts);
+        if (pilotCounts.voteCount === 0) return;
+        const pilotText = [
+          getLabel("pilot"),
+          getLabel("votes", { n: pilotCounts.voteCount }),
+          `${getLabel("human")} ${formatShare(pilotCounts.human, pilotCounts.voteCount || 1)}`,
+          `${getLabel("machine")} ${formatShare(pilotCounts.machine, pilotCounts.voteCount || 1)}`,
+          `${getLabel("equal")} ${formatShare(pilotCounts.equal, pilotCounts.voteCount || 1)}`,
+          `${getLabel("recognised")} ${formatShare(pilotCounts.correct, pilotCounts.guessCount || 1)}`,
+        ].join(" · ");
+        appendElement(numbersArea, "p", pilotText, "pilot-note");
+      }
+
+      function describeOrigin(work) {
+        if (work.author === "human") return getLabel("human");
+        const key = work.run?.selection === "reached the threshold" ? "reached" : "bestOf";
+        return `${getLabel("machine")} · ${getLabel(key, { n: work.run?.attemptCount ?? "?" })}`;
+      }
+
+      function getWorkUrl(work) {
+        const { shapes } = readComposition({ shapes: work.shapes, title: work.title });
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(renderSvg(shapes))}`;
+      }
+
+      function showWork(parent, work, stats, rank) {
+        const card = appendElement(parent, "article", "", "work-card");
+        card.classList.toggle("is-hidden", Boolean(work.isHidden));
+        const image = appendElement(card, "img", "", "work-image");
+        image.src = getWorkUrl(work);
+        image.alt = "";
+        appendElement(card, "span", work.title, "work-title");
+        appendElement(card, "span", describeOrigin(work));
+        const entry = stats.get(work.id) ?? { voteCount: 0, wins: 0 };
+        if (entry.voteCount >= MIN_VOTES_FOR_RANK) {
+          const share = formatShare(entry.wins, entry.voteCount);
+          appendElement(card, "span", `${rank}. ${getLabel("won", { share, n: entry.voteCount })}`, "work-rank");
+        } else {
+          appendElement(
+            card,
+            "span",
+            getLabel("fewVotes", { n: entry.voteCount, min: MIN_VOTES_FOR_RANK }),
+            "muted",
+          );
+        }
+        const tags = [work.isPilot && getLabel("pilotTag"), work.isHidden && getLabel("hidden")];
+        if (tags.some(Boolean)) appendElement(card, "span", tags.filter(Boolean).join(" · "), "muted");
+        if (!isAdmin) return;
+        const button = appendElement(card, "button", getLabel(work.isHidden ? "show" : "hide"));
+        button.type = "button";
+        button.addEventListener("click", () => hideWork(work, !work.isHidden));
+      }
+
+      function showGallery(stats) {
+        galleryArea.replaceChildren();
+        if (works.length === 0) {
+          appendElement(galleryArea, "p", getLabel("empty"), "muted");
+          return;
+        }
+        const categories = [...new Set(PROMPT_POOL.map((prompt) => prompt.category))];
+        for (const category of categories) {
+          const prompts = PROMPT_POOL.filter(
+            (prompt) =>
+              prompt.category === category && works.some((work) => work.promptId === prompt.id),
+          );
+          if (prompts.length === 0) continue;
+          appendElement(
+            galleryArea,
+            "h2",
+            language === "de" ? CATEGORY_NAMES_DE[category] : category,
+            "category-title",
+          );
+          for (const prompt of prompts) {
+            appendElement(galleryArea, "h3", getPromptLabel(prompt[language]), "prompt-title");
+            const row = appendElement(galleryArea, "div", "", "works");
+            const promptWorks = rankWorks(
+              works.filter((work) => work.promptId === prompt.id),
+              stats,
+            );
+            promptWorks.forEach((work, index) => showWork(row, work, stats, index + 1));
+          }
+        }
+      }
+
+      function showArchive() {
+        document.documentElement.lang = language;
+        englishButton.setAttribute("aria-pressed", String(language === "en"));
+        germanButton.setAttribute("aria-pressed", String(language === "de"));
+        for (const element of document.querySelectorAll("[data-label]")) {
+          element.textContent = getLabel(element.dataset.label);
+        }
+        // Hidden works stay out of the numbers, also for the admin.
+        const visibleWorks = works.filter((work) => !work.isHidden);
+        const visibleIds = new Set(visibleWorks.map((work) => work.id));
+        const countedVotes = votes.filter((vote) => vote.workIds.every((id) => visibleIds.has(id)));
+        showNumbers(new Map(visibleWorks.map((work) => [work.id, work])));
+        showGallery(getWorkStats(countedVotes));
+      }
+
+      async function fetchJson(url) {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`${url}: server answered ${response.status}`);
+        return response.json();
+      }
+
+      async function loadArchive() {
+        try {
+          [works, votes] = await Promise.all([
+            fetchJson(isAdmin ? "/works?all" : "/works"),
+            fetchJson("/votes"),
+          ]);
+          showArchive();
+        } catch (error) {
+          // The last good state stays on screen; the next refresh tries again.
+          console.error(error);
+        }
+      }
+
+      async function hideWork(work, isHidden) {
+        await fetch(`/works/${encodeURIComponent(work.id)}/hide`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isHidden }),
+        });
+        await loadArchive();
+      }
+
+      // ---------- Self-check ----------
+
+      function runSelfCheck() {
+        const testWorks = [
+          { id: "h", author: "human", createdAt: "1" },
+          { id: "m", author: "machine", createdAt: "2" },
+          { id: "n", author: "machine", createdAt: "3" },
+        ];
+        const testVotes = [
+          { workIds: ["h", "m"], creative: "a", guess: "b" },
+          { workIds: ["m", "h"], creative: "a", guess: "a" },
+          { workIds: ["h", "m"], creative: "equal", guess: "unknown" },
+          { workIds: ["h", "gone"], creative: "a", guess: "b" },
+        ];
+        const worksById = new Map(testWorks.map((work) => [work.id, work]));
+        const counts = countVotes(testVotes, worksById);
+        const stats = getWorkStats(testVotes.slice(0, 3));
+        const ranked = rankWorks(testWorks, stats);
+        const checks = [
+          ["votes on missing works are skipped", counts.voteCount === 3],
+          ["preference follows A/B order", counts.human === 1 && counts.machine === 1 && counts.equal === 1],
+          ["guesses count the AI pick", counts.correct === 2 && counts.guessCount === 2 && counts.unknown === 1],
+          ["equal is half a win", stats.get("h").wins === 1.5 && stats.get("m").wins === 1.5],
+          ["unranked works come last", ranked[2].id === "n"],
+        ];
+        const failed = checks.find(([, isPassed]) => !isPassed);
+        const text = failed ? `Self-check failed: ${failed[0]}.` : "Self-check passed.";
+        appendElement(document.body, "p", text, "self-check-text");
+      }
+
+      // ---------- Start ----------
+
+      englishButton.addEventListener("click", () => {
+        language = "en";
+        showArchive();
+      });
+      germanButton.addEventListener("click", () => {
+        language = "de";
+        showArchive();
+      });
+
+      loadArchive();
+      setInterval(loadArchive, REFRESH_MS);
+      if (location.hash === "#selfcheck") runSelfCheck();
+    </script>
+  </body>
+</html>
