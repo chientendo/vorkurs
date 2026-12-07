@@ -1,7 +1,8 @@
-# PRIMITIVES · machine loop
+# VORKURS · machine loop
 
-Prototype, step 1 of PRIMITIVES (TNB3, Truly New Bauhaus). Three AI agents
-answer a prompt with circles, squares and triangles on an A3 portrait canvas.
+Prototype, step 1 of VORKURS (TNB3, Truly New Bauhaus), formerly PRIMITIVES.
+Three AI agents answer a prompt with circles, squares and triangles on an A3
+portrait canvas.
 
 - **Ideator** (divergent) thinks in short lines, finds five approaches and
   chooses one.
@@ -18,7 +19,7 @@ learns where its taste differs.
 ## Run
 
 ```sh
-cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/primitive"
+cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/vorkurs"
 python3 -m http.server 8080
 ```
 

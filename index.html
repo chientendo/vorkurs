@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>PRIMITIVES · machine loop</title>
+    <title>VORKURS · machine loop</title>
     <style>
       :root {
         font-family: ui-monospace, Menlo, monospace;
@@ -417,7 +417,7 @@
   </head>
   <body>
     <header class="control-bar">
-      <h1>PRIMITIVES · machine loop</h1>
+      <h1>VORKURS · machine loop</h1>
       <label>Prompt <select id="promptSelect"></select></label>
       <button id="runButton" type="button">Run</button>
       <button id="stopButton" type="button" disabled>Stop</button>
@@ -560,11 +560,11 @@
       const AGENT_NAMES = ["ideator", "maker", "critic"];
       const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
       const STORAGE_KEYS = {
-        apiKey: "primitives.apiKey",
-        agentConfig: "primitives.agentConfig",
-        voicePrefix: "primitives.voice.",
-        panelShares: "primitives.panelShares",
-        memory: "primitives.memory",
+        apiKey: "vorkurs.apiKey",
+        agentConfig: "vorkurs.agentConfig",
+        voicePrefix: "vorkurs.voice.",
+        panelShares: "vorkurs.panelShares",
+        memory: "vorkurs.memory",
       };
       // Interface only, not saved with a run: panel widths in parts of 100.
       const DEFAULT_PANEL_SHARES = [25, 50, 25];
@@ -1948,7 +1948,7 @@
       // Each frame: { image (optional), lines, seconds }.
       async function buildTimelapseFrames(run) {
         const frames = [
-          { lines: ["PRIMITIVES", run.prompt.en, run.startedAt.slice(0, 10)], seconds: VIDEO_SECONDS.card },
+          { lines: ["VORKURS", run.prompt.en, run.startedAt.slice(0, 10)], seconds: VIDEO_SECONDS.card },
         ];
         let conceptNumber = 0;
         for (const draft of run.drafts) {
@@ -2063,7 +2063,7 @@
       async function readRunFile(file) {
         const run = JSON.parse(await file.text());
         if (!run?.prompt?.en || !Array.isArray(run.drafts) || typeof run.startedAt !== "string") {
-          throw new Error("This file is not a PRIMITIVES run.");
+          throw new Error("This file is not a VORKURS run.");
         }
         // Older runs use "size"; reading again gives every shape the current format.
         for (const draft of run.drafts) {
@@ -2185,6 +2185,8 @@
         check(describeEarlierApproaches(memory, "calm").includes("People: weak (“cliché”)"), "earlier approaches with people's verdict");
         check(describeEarlierApproaches(memory, "chaos") === "", "only the same prompt");
         check(describeJudgements({ approaches: [], judgements: [] }) === "", "no judgements, no text");
+        check(getRenamedStorageKey("primitives.voice.maker") === "vorkurs.voice.maker", "old key renamed");
+        check(getRenamedStorageKey("vorkurs.memory") === null, "new key stays");
         check(resizePanelShares([30, 40, 30], 0, 10).join() === "40,30,30", "divider moves width");
         check(resizePanelShares([30, 40, 30], 1, 50).join() === "30,55,15", "panel keeps its minimum");
         const concepts = [
@@ -2202,7 +2204,25 @@
 
       // ---------- Start ----------
 
+      // The project was called PRIMITIVES until 7 Dec 2026; its keys move once.
+      function getRenamedStorageKey(key) {
+        return key.startsWith("primitives.") ? `vorkurs.${key.slice("primitives.".length)}` : null;
+      }
+
+      // Key, config, voices, widths and memory survive the rename; a newer value wins.
+      function migrateStorage() {
+        const oldKeys = Object.keys(localStorage).filter((key) => getRenamedStorageKey(key));
+        for (const oldKey of oldKeys) {
+          const newKey = getRenamedStorageKey(oldKey);
+          if (localStorage.getItem(newKey) === null) {
+            localStorage.setItem(newKey, localStorage.getItem(oldKey));
+          }
+          localStorage.removeItem(oldKey);
+        }
+      }
+
       function init() {
+        migrateStorage();
         const categories = [...new Set(PROMPT_POOL.map((prompt) => prompt.category))];
         for (const category of categories) {
           const group = appendElement(promptSelect, "optgroup");
@@ -2311,7 +2331,7 @@
           try {
             const memory = JSON.parse(await file.text());
             if (!Array.isArray(memory?.approaches) || !Array.isArray(memory?.judgements)) {
-              throw new Error("This file is not a PRIMITIVES memory.");
+              throw new Error("This file is not a VORKURS memory.");
             }
             saveMemory(memory);
           } catch (error) {

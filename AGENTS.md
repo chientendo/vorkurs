@@ -1,9 +1,11 @@
-# PRIMITIVES · machine loop
+# VORKURS · machine loop
 
-Prototype, step 1 of PRIMITIVES (TNB3, Truly New Bauhaus). Three AI agents
+Prototype, step 1 of VORKURS (TNB3, Truly New Bauhaus), called PRIMITIVES
+until 7 Dec 2026. Three AI agents
 answer a prompt with black circles, squares and triangles on an A3 canvas.
-The concept lives in the TNB project doc `primitives/primitives.md` and on
-Notion (Truly New Bauhaus → Konzepte → PRIMITIVES).
+The concept lives, still under the old name, in the TNB project doc
+`primitives/primitives.md` and on Notion (Truly New Bauhaus → Konzepte →
+PRIMITIVES).
 
 Read this file before changing anything here. It is for people and coding
 agents alike.
@@ -11,7 +13,7 @@ agents alike.
 ## Run
 
 ```sh
-cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/primitive"
+cd "/Volumes/KD HTW/BK30 Hauptprojekt 01 – Truly New Bauhaus/vorkurs"
 python3 -m http.server 8080
 ```
 
@@ -281,7 +283,7 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 ### Memory
 
 - The page remembers across runs, in this browser's `localStorage`
-  (`primitives.memory`): the **approaches** every run worked on (per concept:
+  (`vorkurs.memory`): the **approaches** every run worked on (per concept:
   prompt, name, strategy, idea, attempts, best score), written when a run
   ends, and people's **judgements**.
 - A **judgement** is made in the viewer: a one-line reason, then **Good** or
