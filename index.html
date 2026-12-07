@@ -5,8 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VORKURS · machine loop</title>
     <style>
+      @font-face {
+        font-family: "Space Grotesk";
+        src: url("assets/SpaceGrotesk-Regular.ttf");
+        font-weight: 400;
+      }
+      @font-face {
+        font-family: "Space Grotesk";
+        src: url("assets/SpaceGrotesk-Medium.ttf");
+        font-weight: 500;
+      }
+      @font-face {
+        font-family: "Space Grotesk";
+        src: url("assets/SpaceGrotesk-Bold.ttf");
+        font-weight: 700;
+      }
       :root {
-        font-family: ui-monospace, Menlo, monospace;
+        font-family: "Space Grotesk", system-ui, sans-serif;
         font-size: 14px;
         line-height: 1.6;
         /* One grey ramp: primary ink, secondary, muted. */
@@ -48,6 +63,11 @@
       textarea,
       button {
         font: inherit;
+      }
+      /* Config, JSON and raw model answers keep aligned characters. */
+      textarea,
+      .raw {
+        font-family: ui-monospace, Menlo, monospace;
       }
       /* Keep the form from pushing the page sideways on a narrow window. */
       fieldset {
@@ -180,12 +200,26 @@
           content: "thinking...";
         }
       }
-      /* Speaking: the line the voice is saying right now. */
+      /* Speaking: the line the voice is saying right now. Black field, white
+         text: a machine is speaking or thinking (Invert flips it with the page). */
+      .say-line,
+      .panel.is-thinking .thoughts:not(:empty),
+      .stage-thinking:not(:empty),
+      .stage.is-speaking .stage-subtitle {
+        background: #000;
+        color: #fff;
+      }
       .say-line {
         margin: 0;
         padding: 12px;
         border-bottom: 1px solid #000;
         font-size: 20px;
+      }
+      .panel.is-thinking .thoughts:not(:empty) {
+        padding: 8px 12px;
+      }
+      .stage-thinking:not(:empty) {
+        padding: 2cqh 3cqw;
       }
       .say-line:empty {
         display: none;
@@ -506,6 +540,7 @@
       .stage-header {
         display: flex;
         justify-content: space-between;
+        gap: 1em;
         margin: 0;
         padding: 1cqh 2cqw;
         font-size: 2.4cqh;
@@ -624,6 +659,7 @@
         border: 1px solid #000;
       }
       .stage-score {
+        font-weight: 500;
         font-size: 30cqh;
         line-height: 1;
         text-align: center;
@@ -801,7 +837,7 @@
           <p class="stage-arrival"></p>
         </div>
         <div class="stage-body">
-          <p class="stage-thought" id="criticThoughtText"></p>
+          <p class="stage-thought stage-thinking" id="criticThoughtText"></p>
           <p class="stage-score" id="scoreText"></p>
           <p class="stage-subscores" id="subscoresText"></p>
           <p class="stage-best" id="bestText"></p>
@@ -1753,7 +1789,7 @@
               ideatorText.trim()
                 ? `Raw answer:\n${ideatorText.slice(0, 2000)}`
                 : "Empty answer. A thinking model may have spent its whole budget on hidden thinking (see run.calls). Use an instruct model, set reasoningEffort to \"none\", or raise maxTokens and Ollama's context length.",
-              "warning",
+              "warning raw",
             );
             throw new Error("The Ideator's answer could not be read.");
           }
@@ -2613,6 +2649,7 @@
         for (const agentName of AGENT_NAMES) {
           const { stageElement, promptText, upNextText, subtitleText } = stages[agentName];
           stageElement.classList.toggle("is-thinking", state.working === agentName);
+          stageElement.classList.toggle("is-speaking", state.speaking === agentName);
           // After a run every stage stays lit until the next one starts.
           stageElement.classList.toggle(
             "is-active",
@@ -2700,7 +2737,7 @@
             appendElement(list, "li", name, className);
           });
         } else if (ideator.thought) {
-          appendElement(bodyArea, "p", ideator.thought, "stage-thought");
+          appendElement(bodyArea, "p", ideator.thought, "stage-thought stage-thinking");
         }
       }
 
@@ -2712,7 +2749,7 @@
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
           makerWorkArea.replaceChildren();
-          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought");
+          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought stage-thinking");
           else if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
         }
         const thumbnailKey = `${state.runStartedAt}/${maker.thumbnails.length}/${thumbnailArea.clientWidth}`;
@@ -2925,7 +2962,7 @@
         appendElement(poster, "h2", `Attempt ${draft.attempt}`);
         if (!draft.isReadable) {
           appendElement(poster, "p", "Unreadable answer, counted as an attempt.", "warning");
-          appendElement(poster, "p", draft.rawText.slice(0, 500));
+          appendElement(poster, "p", draft.rawText.slice(0, 500), "raw");
           return poster;
         }
         poster.insertAdjacentHTML("beforeend", draft.svg);

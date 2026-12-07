@@ -45,7 +45,7 @@ wins over the default: use "Reset config" to get the default back.
 | `agents/ideator.md` | System prompt of the Ideator. |
 | `agents/maker.md` | System prompt of the Maker. |
 | `agents/critic.md` | System prompt of the Critic. |
-| `assets/SpaceGrotesk-*.ttf` | Page font on `main`, unused on this branch (SIL OFL, see `assets/OFL.txt`). |
+| `assets/SpaceGrotesk-*.ttf` | Page font: Regular, Medium, Bold (SIL OFL, see `assets/OFL.txt`). |
 | `server.py` | Serves this folder on port 8080 and holds the visitors' next prompt (`/next-prompt`). Python standard library only. |
 | `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
@@ -328,7 +328,10 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 - **Thinking:** while a model call runs, that panel's header turns black and
   says "thinking..." on the right, its dots counting up. **Speaking:** while
   a `say` is spoken, the line stands large at the top of the speaker's panel.
-  With Mute on, only thinking is shown.
+  With Mute on, only thinking is shown. Live thoughts and the spoken line
+  stand in a black field with white text, in the studio and on the stages
+  (thought and subtitle): black means a machine is thinking or speaking.
+  Invert flips it with the page.
 - Drag the bar between two panels to move width between them (default
   25/50/25, at least 15 each). The widths stay in this browser's
   `localStorage`; they are not saved with a run. Below 900 px the panels stack.
@@ -427,8 +430,9 @@ the operator console.
   and folded in the Critic panel.
 - **Invert** flips the page between light and dark. It is not saved. The work
   keeps its own colours: white paper, black shapes, in both modes.
-- The interface uses the monospace system font. The Space Grotesk files in
-  `assets/` belong to `main` and are unused on this branch.
+- The interface uses Space Grotesk (`assets/`), Medium for headings and the
+  large score. The agent config, other textareas and raw model answers stay
+  monospace.
 
 ### Memory
 
