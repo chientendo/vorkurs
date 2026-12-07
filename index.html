@@ -871,7 +871,7 @@
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
       // Up next arrival on the stages: the bar slides in from the right, rests, leaves left.
-      const ARRIVAL_MS = { slide: 1000, rest: 2000, leave: 600, stagger: 300 };
+      const ARRIVAL_MS = { slide: 1000, rest: 2000, leave: 600 };
       // Show view and #choose; the studio itself stays English.
       const SHOW_LABELS = {
         en: {
@@ -2347,13 +2347,12 @@
         );
       }
 
-      // The bar with its text eases in from the right, rests, leaves to the left;
-      // a wave from stage to stage.
+      // The bar with its text eases in from the right, rests, leaves to the left.
       function playArrival(text) {
         if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        const { slide, rest, leave, stagger } = ARRIVAL_MS;
+        const { slide, rest, leave } = ARRIVAL_MS;
         const total = slide + rest + leave;
-        AGENT_NAMES.forEach((agentName, index) => {
+        for (const agentName of AGENT_NAMES) {
           const { stageElement, arrivalBar } = stages[agentName];
           arrivalBar.textContent = text;
           // Lit while it plays, or a dimmed stage would show the bar grey.
@@ -2370,10 +2369,10 @@
               },
               { visibility: "visible", transform: "translateX(-100%)" },
             ],
-            { duration: total, delay: index * stagger },
+            total,
           );
           animation.onfinish = () => stageElement.classList.remove("is-arriving");
-        });
+        }
       }
 
       function renderIdeatorStage(ideator) {

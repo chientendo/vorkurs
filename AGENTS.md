@@ -292,7 +292,7 @@ the operator console.
   line, and the agent's `say` as a subtitle at the bottom. The subtitle field
   has a fixed height sized for about 150 characters; a longer line scrolls up
   once within its reading time.
-- A new visitor choice runs across the stages as a wave (0.3 s apart): a
+- A new visitor choice runs on all stages at once: a
   black bar with "Up next: …" right-aligned slides into the prompt line from
   the right, rests, then leaves to the left (`ARRIVAL_MS`). Skipped with
   reduced motion.
