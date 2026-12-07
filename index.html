@@ -486,7 +486,8 @@
       .stage[hidden] {
         display: none;
       }
-      .stage.is-active {
+      .stage.is-active,
+      .stage.is-arriving {
         opacity: 1;
       }
       .stage-header {
@@ -505,11 +506,45 @@
         color: #fff;
       }
       .stage-prompt,
+      .stage-up-next,
       .stage-label {
         margin: 0;
-        padding: 1cqh 3cqw 0;
         font-size: 2cqh;
         color: var(--secondary);
+      }
+      .stage-label {
+        padding: 1cqh 3cqw 0;
+      }
+      .stage-prompt-line {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        gap: 3cqw;
+        padding: 1cqh 3cqw;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .stage-prompt,
+      .stage-up-next {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      /* A new visitor choice: the bar and its text run once, then hide again. */
+      .stage-arrival-bar,
+      .stage-arrival-text {
+        position: absolute;
+        inset: 0;
+        visibility: hidden;
+      }
+      .stage-arrival-bar {
+        background: #000;
+        transform-origin: left;
+      }
+      .stage-arrival-text {
+        margin: 0;
+        padding: 1cqh 3cqw;
+        font-size: 2cqh;
+        color: #fff;
       }
       .stage-body {
         flex: 1;
@@ -565,7 +600,7 @@
       }
       .stage-count {
         text-align: center;
-        font-size: 3.4cqh;
+        font-size: 2cqh;
       }
       .stage-thumbnails {
         flex: none;
@@ -589,14 +624,19 @@
         font-size: 4cqh;
         text-align: center;
       }
+      /* Fixed height; sized for about 150 characters, a longer line scrolls. */
       .stage-subtitle {
         flex: none;
-        min-height: 4.5em;
+        height: 15.6cqh;
         margin: 0;
         padding: 1.5cqh 3cqw;
-        font-size: 2.8cqh;
+        font-size: 2.3cqh;
         line-height: 1.4;
         border-top: 1px solid #000;
+        overflow: hidden;
+      }
+      .stage-subtitle span {
+        display: block;
       }
       @media (prefers-reduced-motion: reduce) {
         .stage,
@@ -709,7 +749,12 @@
         <h2 class="stage-header">
           <span>Ideator</span><span class="stage-timer"></span>
         </h2>
-        <p class="stage-prompt"></p>
+        <div class="stage-prompt-line">
+          <p class="stage-prompt"></p>
+          <p class="stage-up-next"></p>
+          <div class="stage-arrival-bar"></div>
+          <p class="stage-arrival-text"></p>
+        </div>
         <div class="stage-body"></div>
         <p class="stage-subtitle"></p>
       </section>
@@ -717,14 +762,18 @@
         <h2 class="stage-header">
           <span>Maker</span><span class="stage-timer"></span>
         </h2>
-        <p class="stage-prompt"></p>
+        <div class="stage-prompt-line">
+          <p class="stage-prompt"></p>
+          <p class="stage-up-next"></p>
+          <div class="stage-arrival-bar"></div>
+          <p class="stage-arrival-text"></p>
+        </div>
         <div class="stage-body">
           <p class="stage-label" id="makerLabelText"></p>
           <div class="stage-work" id="makerWorkArea"></div>
           <p class="stage-title" id="makerTitleText"></p>
           <p class="stage-count" id="makerCountText"></p>
           <div class="stage-thumbnails" id="thumbnailArea"></div>
-          <p class="stage-label" id="upNextText"></p>
         </div>
         <p class="stage-subtitle"></p>
       </section>
@@ -732,7 +781,12 @@
         <h2 class="stage-header">
           <span>Critic</span><span class="stage-timer"></span>
         </h2>
-        <p class="stage-prompt"></p>
+        <div class="stage-prompt-line">
+          <p class="stage-prompt"></p>
+          <p class="stage-up-next"></p>
+          <div class="stage-arrival-bar"></div>
+          <p class="stage-arrival-text"></p>
+        </div>
         <div class="stage-body">
           <p class="stage-score" id="scoreText"></p>
           <p class="stage-best" id="bestText"></p>
@@ -824,6 +878,8 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
+      // Up next arrival on the stages: bar fills, text slides in, rests, both leave.
+      const ARRIVAL_MS = { fill: 600, slide: 1000, rest: 2000, leave: 600, stagger: 300 };
       // Show view and #choose; the studio itself stays English.
       const SHOW_LABELS = {
         en: {
@@ -990,6 +1046,9 @@
               stageElement,
               timerText: stageElement.querySelector(".stage-timer"),
               promptText: stageElement.querySelector(".stage-prompt"),
+              upNextText: stageElement.querySelector(".stage-up-next"),
+              arrivalBar: stageElement.querySelector(".stage-arrival-bar"),
+              arrivalText: stageElement.querySelector(".stage-arrival-text"),
               bodyArea: stageElement.querySelector(".stage-body"),
               subtitleText: stageElement.querySelector(".stage-subtitle"),
             },
@@ -1001,7 +1060,6 @@
       const makerTitleText = document.querySelector("#makerTitleText");
       const makerCountText = document.querySelector("#makerCountText");
       const thumbnailArea = document.querySelector("#thumbnailArea");
-      const upNextText = document.querySelector("#upNextText");
       const scoreText = document.querySelector("#scoreText");
       const bestText = document.querySelector("#bestText");
       const criticLabelText = document.querySelector("#criticLabelText");
@@ -1031,6 +1089,8 @@
       let upNextPrompt = null;
       let isLoopWaiting = false;
       let showLabels = SHOW_LABELS.en;
+      // The visitor choice whose arrival this window played last.
+      let lastArrivalAt = null;
       // The server's choice counter as last seen; -1 until the first answer.
       let lastChoiceNumber = -1;
       let lastShowSeenAt = 0;
@@ -1953,6 +2013,7 @@
         upNextPrompt = prompt;
         updateShow((state) => {
           state.upNext = prompt ? getPromptLabel(prompt[languageSelect.value]) : "";
+          state.upNextAt = prompt ? Date.now() : null;
         });
       }
 
@@ -2131,6 +2192,7 @@
           language: "en",
           prompt: "",
           upNext: "",
+          upNextAt: null,
           runStartedAt: null,
           runFinishedAt: null,
           working: null,
@@ -2246,20 +2308,89 @@
       function renderShow(state) {
         showLabels = SHOW_LABELS[state.language] ?? SHOW_LABELS.en;
         for (const agentName of AGENT_NAMES) {
-          const { stageElement, promptText, subtitleText } = stages[agentName];
+          const { stageElement, promptText, upNextText, subtitleText } = stages[agentName];
           stageElement.classList.toggle("is-thinking", state.working === agentName);
+          // After a run every stage stays lit until the next one starts.
           stageElement.classList.toggle(
             "is-active",
-            [state.working, state.speaking, state.presenting].includes(agentName),
+            Boolean(state.runFinishedAt) ||
+              [state.working, state.speaking, state.presenting].includes(agentName),
           );
           promptText.textContent = state.prompt;
-          const subtitle = state.subtitles[agentName];
-          subtitleText.textContent = subtitle ? `“${subtitle}”` : "";
+          upNextText.textContent = state.upNext ? `${showLabels.upNext}: ${state.upNext}` : "";
+          renderSubtitle(subtitleText, state.subtitles[agentName]);
         }
+        // A choice up to 5 s old still plays, so a show window opened just then sees it.
+        if (state.upNextAt && state.upNextAt !== lastArrivalAt && Date.now() - state.upNextAt < 5000) {
+          playArrival(`${showLabels.upNext}: ${state.upNext}`);
+        }
+        lastArrivalAt = state.upNextAt;
         renderIdeatorStage(state.ideator);
         renderMakerStage(state);
         renderCriticStage(state.critic);
         renderShowTimers(state);
+      }
+
+      // A long line scrolls up once, paced by its reading time.
+      // shortcut: show windows cannot hear the voice, so reading time stands in for it.
+      function renderSubtitle(subtitleText, subtitle) {
+        if (subtitleText.dataset.text === subtitle) return;
+        subtitleText.dataset.text = subtitle;
+        subtitleText.replaceChildren();
+        if (!subtitle) return;
+        const line = appendElement(subtitleText, "span", `“${subtitle}”`);
+        const style = getComputedStyle(subtitleText);
+        const room =
+          subtitleText.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        const overflow = line.offsetHeight - room;
+        if (overflow <= 0) return;
+        const end = `translateY(${-overflow}px)`;
+        line.animate(
+          [
+            { transform: "none" },
+            { transform: "none", offset: 0.15 },
+            { transform: end, offset: 0.9 },
+            { transform: end },
+          ],
+          { duration: getReadingMs(subtitle), fill: "forwards" },
+        );
+      }
+
+      // Bar fills, text eases in from the right, rests, both leave to the left;
+      // a wave from stage to stage.
+      function playArrival(text) {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const { fill, slide, rest, leave, stagger } = ARRIVAL_MS;
+        const total = fill + slide + rest + leave;
+        const at = (ms) => ms / total;
+        AGENT_NAMES.forEach((agentName, index) => {
+          const { stageElement, arrivalBar, arrivalText } = stages[agentName];
+          const width = arrivalBar.parentElement.clientWidth;
+          arrivalText.textContent = text;
+          const timing = { duration: total, delay: index * stagger };
+          arrivalBar.animate(
+            [
+              { visibility: "visible", transform: "scaleX(0)" },
+              { visibility: "visible", transform: "scaleX(1)", offset: at(fill) },
+              { visibility: "visible", transform: "none", offset: at(fill + slide + rest), easing: "ease-in" },
+              { visibility: "visible", transform: "translateX(-100%)" },
+            ],
+            timing,
+          );
+          // Lit while it plays, or a dimmed stage would show the bar grey.
+          stageElement.classList.add("is-arriving");
+          const animation = arrivalText.animate(
+            [
+              { visibility: "visible", transform: `translateX(${width}px)` },
+              { visibility: "visible", transform: `translateX(${width}px)`, offset: at(fill), easing: "ease-out" },
+              { visibility: "visible", transform: "none", offset: at(fill + slide) },
+              { visibility: "visible", transform: "none", offset: at(fill + slide + rest), easing: "ease-in" },
+              { visibility: "visible", transform: `translateX(${-width}px)` },
+            ],
+            timing,
+          );
+          animation.onfinish = () => stageElement.classList.remove("is-arriving");
+        });
       }
 
       function renderIdeatorStage(ideator) {
@@ -2280,10 +2411,9 @@
       }
 
       function renderMakerStage(state) {
-        const { maker, upNext } = state;
+        const { maker } = state;
         makerLabelText.textContent = maker.label;
         makerTitleText.textContent = maker.title ? `“${maker.title}”` : "";
-        upNextText.textContent = upNext ? `${showLabels.upNext}: ${upNext}` : "";
         const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}`;
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
@@ -3150,6 +3280,8 @@
           canvas.toBlob((blob) => downloadBlob(`${getDraftFileStem(viewerDraft)}.png`, blob));
         });
 
+        // #show=maker, #choose and the others are read once; a new hash starts over.
+        addEventListener("hashchange", () => location.reload());
         const chooseMatch = location.hash.match(/^#choose(?:=(en|de))?$/);
         if (chooseMatch) {
           showChoosePage(chooseMatch[1] ?? "en");

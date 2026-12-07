@@ -274,7 +274,10 @@ the operator console.
 - **Show view** in the control bar turns the studio window into the show;
   `Escape` returns. `#show` opens a window that only displays all three
   **stages** side by side; `#show=ideator`, `#show=maker`, `#show=critic`
-  open one stage alone, for one screen each.
+  open one stage alone, for one screen each. Changing the hash reloads the
+  page, so a new hash takes effect at once.
+- Show windows must run in the same browser and profile as the studio, under
+  the same address (`localhost` and `127.0.0.1` do not talk to each other).
 - The studio window owns the show state and sends it to every show window on
   the same computer through `BroadcastChannel("vorkurs-show")`. A show window
   greets every 2 s and gets the current state back; it has no controls.
@@ -285,9 +288,19 @@ the operator console.
   fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns).
 - **Critic stage:** the newest `promptScore`, very large, and the best of the
   run.
-- Each stage has the prompt on top and the agent's `say` as a subtitle at the
-  bottom. The working, speaking or presenting stage is bright, the others
-  dimmed; a thinking stage's header turns black with "thinking · m:ss".
+- Each stage has the prompt on top, with Up next on the right of the same
+  line, and the agent's `say` as a subtitle at the bottom. The subtitle field
+  has a fixed height sized for about 150 characters; a longer line scrolls up
+  once within its reading time.
+- A new visitor choice runs across the stages as a wave (0.3 s apart): a
+  black bar fills the prompt line, "Up next: …" slides in from the right,
+  rests at the left edge, then leaves to the left with the bar
+  (`ARRIVAL_MS`). Skipped with reduced motion.
+- The working, speaking or presenting stage is bright, the others dimmed; a
+  thinking stage's header turns black with "thinking · m:ss". After a run
+  every stage stays bright until the next run starts.
+- Show and `#choose` drop the common "Visualize" / "Visualisiere" from the
+  prompt.
 - **Pace:** stage steps and subtitles join the speech queue; each stays for
   its reading time (2.5 words per second, at least 3 s), and `callModel`
   waits for the queue. This pacing applies only while a show is open, so the
@@ -301,7 +314,7 @@ the operator console.
   final stays `FINAL_SECONDS` (60), then the next run starts.
 - The next prompt is the visitors' choice waiting in **Up next** (one slot; a
   later choice replaces it), otherwise one the machine picks at random from
-  the pool. Up next stands on the Maker stage.
+  the pool. Up next stands in the prompt line of every stage.
 - **Visitors choose on an iPad** (an iPhone works too, for testing): it opens
   `http://<mac name>:8080/#choose`, or `#choose=de` in German (the name
   `server.py` prints at start), a page of large buttons, one per prompt in
@@ -327,8 +340,7 @@ the operator console.
 - Saved with the run as `run.language` and in `run.settings`. A run keeps the
   language it started with.
 - The studio, timelapse and downloads stay English.
-- Show view and `#choose` drop the common "Visualize" / "Visualisiere" from
-  the prompt; the agents always get the full prompt.
+- The agents always get the full prompt, also where the show shortens it.
 
 ### Attempt posters and the viewer
 
