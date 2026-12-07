@@ -960,9 +960,11 @@
         },
       };
 
-      // Model switch in Settings: "local" is the default entry, the rest are Claude.
+      // Model switch in Settings: "local" is the default entry, "gemma3:12b" is
+      // local too (measured as a steadier Critic), the rest are Claude.
       const MODEL_PRESETS = {
         local: "Local · qwen3-vl 8b",
+        "gemma3:12b": "Local · gemma3 12b",
         "claude-haiku-5-5": "Claude Haiku 5.5",
         "claude-sonnet-5-5": "Claude Sonnet 5.5",
         "claude-opus-5-5": "Claude Opus 5.5",
@@ -1440,6 +1442,11 @@
 
       function getPresetConfig(presetId, agentName) {
         if (presetId === "local") return DEFAULT_AGENT_CONFIG[agentName];
+        if (presetId === "gemma3:12b") {
+          // Gemma has no hidden thinking, so no reasoningEffort.
+          const { reasoningEffort, ...config } = DEFAULT_AGENT_CONFIG[agentName];
+          return { ...config, model: presetId };
+        }
         // Current Claude models always think: no temperature, room for thinking.
         return {
           provider: "anthropic",
@@ -3130,6 +3137,9 @@
           findPresetId(DEFAULT_AGENT_CONFIG.maker, "maker") === "local" &&
             findPresetId(getPresetConfig("claude-opus-5-5", "critic"), "critic") ===
               "claude-opus-5-5" &&
+            findPresetId(getPresetConfig("gemma3:12b", "critic"), "critic") ===
+              "gemma3:12b" &&
+            !("reasoningEffort" in getPresetConfig("gemma3:12b", "critic")) &&
             findPresetId({ ...DEFAULT_AGENT_CONFIG.maker, maxTokens: 1 }, "maker") ===
               "custom",
           "model switch recognizes its presets",

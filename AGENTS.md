@@ -171,9 +171,17 @@ Each agent has its own entry in the agent config (Settings, JSON):
 The config and the filled agent prompts are saved with every run.
 
 **Model switch:** Settings has one select per agent (Ideator, Maker, Critic
-model): Local (the default entry) or Claude Haiku 5.5, Sonnet 5.5 or Opus 5.5.
-Choosing one rewrites that agent's entry in the config and saves it. An entry
-edited by hand shows as "Custom"; picking a preset again replaces the edit.
+model): Local (the default entry), Local gemma3 12b, or Claude Haiku 5.5,
+Sonnet 5.5 or Opus 5.5. Choosing one rewrites that agent's entry in the config
+and saves it. An entry edited by hand shows as "Custom"; picking a preset again
+replaces the edit.
+
+Gemma (`ollama pull gemma3:12b`) is offered as a Critic. On 7 Dec 2026 it
+was re-run on six saved drafts, each also shifted 2 % or enlarged 5 %. Its
+score for one draft varied by about 11 points, against 22 for qwen3-vl 8b; it
+took about 15 s per verdict and fits in 24 GB next to the 8B. It scored near-empty
+pages low, but it is strict: its highest score was 82, so 95 may not be
+reachable with it.
 
 Claude instead of the local model (per agent):
 
