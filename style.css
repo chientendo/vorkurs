@@ -1,0 +1,16 @@
+/* Shared by the studio and the stations. */
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("assets/SpaceGrotesk-Regular.ttf");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("assets/SpaceGrotesk-Medium.ttf");
+  font-weight: 500;
+}
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("assets/SpaceGrotesk-Bold.ttf");
+  font-weight: 700;
+}

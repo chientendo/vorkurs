@@ -1,0 +1,210 @@
+"use strict";
+
+// Shared by the studio (index.html) and the stations (draw, vote, archive):
+// canvas, vocabulary, prompt pool, reading and drawing compositions.
+
+// A3 portrait, 1 unit = 0.1 mm
+const CANVAS_WIDTH = 2970;
+const CANVAS_HEIGHT = 4200;
+const MIN_SIZE = 100;
+const MAX_SIZE = 2970;
+const KINDS = ["circle", "square", "triangle"];
+const FILLS = ["black", "white"];
+const MAX_SKEW = 60;
+// An equilateral triangle's height is its width times this.
+const EQUILATERAL_RATIO = 0.866;
+const MAX_TITLE_WORDS = 5;
+
+// Prompt pool from the concept (Notion, V4); de is the original.
+const PROMPT_POOL = [
+  ["Emotion and abstract meaning", "loneliness", "Visualize loneliness.", "Visualisiere Einsamkeit."],
+  ["Emotion and abstract meaning", "freedom", "Visualize freedom.", "Visualisiere Freiheit."],
+  ["Emotion and abstract meaning", "contradiction", "Visualize a contradiction.", "Visualisiere einen Widerspruch."],
+  ["Sensory perception", "loud", "Visualize loudness (loud).", "Visualisiere Lautstärke (laut)."],
+  ["Sensory perception", "quiet", "Visualize quiet.", "Visualisiere Leise."],
+  ["Sensory perception", "calm", "Visualize calm.", "Visualisiere Ruhe."],
+  ["Sensory perception", "restlessness", "Visualize restlessness.", "Visualisiere Unruhe."],
+  ["Spatial relations", "front", "Visualize front.", "Visualisiere vorne."],
+  ["Spatial relations", "back", "Visualize back.", "Visualisiere hinten."],
+  ["Spatial relations", "closeness", "Visualize closeness.", "Visualisiere Nähe."],
+  ["Spatial relations", "distance", "Visualize distance.", "Visualisiere Distanz."],
+  ["Spatial relations", "depth", "Visualize depth.", "Visualisiere Tiefe."],
+  ["Order and balance", "symmetry", "Visualize symmetry.", "Visualisiere Symmetrie."],
+  ["Order and balance", "asymmetry", "Visualize asymmetry.", "Visualisiere Asymmetrie."],
+  ["Order and balance", "balance", "Visualize balance (equilibrium).", "Visualisiere Balance (Gleichgewicht)."],
+  ["Order and balance", "imbalance", "Visualize imbalance (disequilibrium).", "Visualisiere Imbalance (Ungleichgewicht)."],
+  ["Order and balance", "order", "Visualize order.", "Visualisiere Ordnung."],
+  ["Order and balance", "chaos", "Visualize chaos.", "Visualisiere Chaos."],
+  ["Design fundamentals", "contrast", "Visualize contrast.", "Visualisiere Kontrast."],
+  ["Design fundamentals", "hierarchy", "Visualize hierarchy.", "Visualisiere Hierarchie."],
+  ["Design fundamentals", "rhythm", "Visualize rhythm.", "Visualisiere Rhythmus."],
+  ["Design fundamentals", "repetition", "Visualize repetition.", "Visualisiere Wiederholung."],
+  ["Design fundamentals", "dominance", "Visualize dominance.", "Visualisiere Dominanz."],
+  ["Design fundamentals", "tension", "Visualize tension.", "Visualisiere Spannung."],
+  ["Design fundamentals", "dynamism", "Visualize dynamism.", "Visualisiere Dynamik."],
+  ["Design fundamentals", "stasis", "Visualize stasis.", "Visualisiere Statik."],
+  ["Design fundamentals", "unity", "Visualize unity.", "Visualisiere Einheit."],
+  ["Design fundamentals", "variety", "Visualize variety.", "Visualisiere Vielfalt."],
+  ["Design fundamentals", "figure-ground", "Visualize figure and ground.", "Visualisiere Figur und Grund."],
+  ["Gestalt principles", "proximity", "Visualize proximity as a grouping principle.", "Visualisiere Nähe als Gruppierungsprinzip."],
+  ["Gestalt principles", "similarity", "Visualize similarity.", "Visualisiere Ähnlichkeit."],
+  ["Gestalt principles", "closure", "Visualize closure.", "Visualisiere Geschlossenheit."],
+  ["Gestalt principles", "good-continuation", "Visualize good continuation.", "Visualisiere gute Fortsetzung."],
+].map(([category, id, en, de]) => ({ category, id, en, de }));
+
+// The German category names; the prompt pool is English first.
+const CATEGORY_NAMES_DE = {
+  "Emotion and abstract meaning": "Gefühl und abstrakte Bedeutung",
+  "Sensory perception": "Sinneswahrnehmung",
+  "Spatial relations": "Räumliche Beziehungen",
+  "Order and balance": "Ordnung und Gleichgewicht",
+  "Gestalt principles": "Gestaltgesetze",
+  "Design fundamentals": "Gestaltungsgrundlagen",
+};
+
+// Lenient by design: draw what can be drawn, report every deviation, fix nothing silently.
+// shortcut: each shape is a circle around its centre that holds it at any
+// rotation and skew, so overlap is overestimated and the warning never
+// fires falsely; test the drawn outlines if invisible shapes slip through.
+function getReachRadius(shape) {
+  const skewWidth = shape.height * Math.tan((Math.abs(shape.skew) * Math.PI) / 180);
+  return Math.hypot(shape.width + skewWidth, shape.height) / 2;
+}
+
+function isOnBlack(shape, below) {
+  return (
+    below.fill === "black" &&
+    Math.hypot(shape.x - below.x, shape.y - below.y) <
+      getReachRadius(shape) + getReachRadius(below)
+  );
+}
+
+function readComposition(parsed) {
+  const warnings = [];
+  const rawShapes = Array.isArray(parsed) ? parsed : parsed?.shapes;
+  const title = typeof parsed?.title === "string" ? parsed.title.trim() : "";
+  if (!title) warnings.push("No title.");
+  if (title.split(/\s+/).length > MAX_TITLE_WORDS) {
+    warnings.push(`Title has more than ${MAX_TITLE_WORDS} words.`);
+  }
+  if (!Array.isArray(rawShapes)) {
+    warnings.push('No "shapes" array found.');
+    return { shapes: [], title, warnings };
+  }
+
+  const shapes = [];
+  rawShapes.forEach((rawShape, index) => {
+    const label = `Shape ${index + 1}`;
+    const kind = String(rawShape?.kind ?? "").toLowerCase();
+    if (!KINDS.includes(kind)) {
+      warnings.push(`${label}: unknown kind "${rawShape?.kind}", skipped.`);
+      return;
+    }
+    // Older runs give one "size": an undeformed shape (equilateral triangle).
+    const hasSizeOnly = !("width" in rawShape) && !("height" in rawShape);
+    const width = hasSizeOnly ? rawShape.size : rawShape.width;
+    const height = hasSizeOnly
+      ? (kind === "triangle" ? Math.round(rawShape.size * EQUILATERAL_RATIO) : rawShape.size)
+      : rawShape.height;
+    const missingFields = Object.entries({ x: rawShape.x, y: rawShape.y, width, height })
+      .filter(([, value]) => !Number.isFinite(value))
+      .map(([field]) => field);
+    if (missingFields.length > 0) {
+      warnings.push(`${label}: missing or invalid ${missingFields.join(", ")}, skipped.`);
+      return;
+    }
+    if (width <= 0 || height <= 0) {
+      warnings.push(`${label}: width and height must be positive (no mirroring), skipped.`);
+      return;
+    }
+    const hasRotation = Number.isFinite(rawShape.rotation);
+    if (!hasRotation) warnings.push(`${label}: no rotation, 0 assumed.`);
+    const fill = rawShape.fill ?? "black";
+    if (!FILLS.includes(fill)) warnings.push(`${label}: unknown fill "${fill}", drawn black.`);
+    const shape = {
+      kind,
+      x: rawShape.x,
+      y: rawShape.y,
+      width,
+      height,
+      skew: Number.isFinite(rawShape.skew) ? rawShape.skew : 0,
+      rotation: hasRotation ? rawShape.rotation : 0,
+      fill: FILLS.includes(fill) ? fill : "black",
+    };
+    if (Object.values(shape).some((value) => typeof value === "number" && !Number.isInteger(value))) {
+      warnings.push(`${label}: non-integer value.`);
+    }
+    for (const field of ["width", "height"]) {
+      if (shape[field] < MIN_SIZE || shape[field] > MAX_SIZE) {
+        warnings.push(`${label}: ${field} ${shape[field]} outside ${MIN_SIZE}–${MAX_SIZE}.`);
+      }
+    }
+    if (Math.abs(shape.skew) > MAX_SKEW) {
+      warnings.push(`${label}: skew ${shape.skew} outside ±${MAX_SKEW}.`);
+    }
+    if (shape.rotation < 0 || shape.rotation > 359) {
+      warnings.push(`${label}: rotation ${shape.rotation} outside 0–359.`);
+    }
+    if (shape.fill === "white" && !shapes.some((below) => isOnBlack(shape, below))) {
+      warnings.push(`${label}: white on no black shape, invisible on the white ground.`);
+    }
+    shapes.push(shape);
+  });
+  if (shapes.length === 0) warnings.push("No drawable shapes.");
+  return { shapes, title, warnings };
+}
+
+// Unit shapes centred on (0, 0); the triangle on its centroid, apex up.
+const UNIT_SHAPES = {
+  circle: '<circle r="0.5"',
+  square: '<rect x="-0.5" y="-0.5" width="1" height="1"',
+  triangle: '<polygon points="0,-0.6667 0.5,0.3333 -0.5,0.3333"',
+};
+
+// SVG applies transforms right to left: scale, then skew, then rotate, then move.
+// Shapes may run over the edge; the SVG viewport crops them.
+// Only validated numbers and known kinds and fills reach this markup.
+function renderSvg(shapes) {
+  const elements = shapes.map(
+    (shape) =>
+      `${UNIT_SHAPES[shape.kind]} fill="${shape.fill === "white" ? "#fff" : "#000"}" ` +
+      `transform="translate(${shape.x} ${shape.y}) rotate(${shape.rotation}) skewX(${shape.skew}) scale(${shape.width} ${shape.height})"/>`,
+  );
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}" width="297mm" height="420mm">` +
+    `<rect width="${CANVAS_WIDTH}" height="${CANVAS_HEIGHT}" fill="#fff"/>` +
+    `${elements.join("")}</svg>`
+  );
+}
+
+async function loadSvgImage(svgText) {
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
+  await image.decode();
+  return image;
+}
+
+// The image is drawn at one height; the width follows the A3 ratio.
+async function renderCanvas(svgText, height) {
+  const image = await loadSvgImage(svgText);
+  const canvas = document.createElement("canvas");
+  canvas.height = height;
+  canvas.width = Math.round((height * CANVAS_WIDTH) / CANVAS_HEIGHT);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+// Show and #choose only: every prompt starts the same way, so the label drops it.
+function getPromptLabel(text) {
+  const label = text.replace(/^(Visualize|Visualisiere) /, "").replace(/\.$/, "");
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+// Model text only ever goes in via textContent.
+function appendElement(parent, tagName, text = "", className = "") {
+  const element = document.createElement(tagName);
+  element.textContent = text;
+  if (className) element.className = className;
+  parent.append(element);
+  return element;
+}
