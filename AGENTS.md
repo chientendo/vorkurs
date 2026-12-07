@@ -325,13 +325,13 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
     per attempt: score, composition and feel scores with their reasons,
     feedback; the thoughts and the `analysis` fold open. A click
     elsewhere on it opens the viewer.
-- **Thinking:** while a model call runs, that panel's header turns black and
-  says "thinking..." on the right, its dots counting up. **Speaking:** while
-  a `say` is spoken, the line stands large at the top of the speaker's panel.
-  With Mute on, only thinking is shown. Live thoughts and the spoken line
-  stand in a black field with white text, in the studio and on the stages
-  (thought and subtitle): black means a machine is thinking or speaking.
-  Invert flips it with the page.
+- **Thinking:** for an agent's whole turn, from the start of its model call
+  until it speaks, through its thoughts and results on stage, that panel's
+  header turns black and says "thinking..." on the right, its dots counting
+  up. **Speaking:** while its `say` is spoken (or, muted, stands as a
+  subtitle), the header says "speaking" and the line stands large at the top
+  of the speaker's panel. Then the turn is over. An agent without a line
+  stays "thinking" until the next agent starts.
 - Drag the bar between two panels to move width between them (default
   25/50/25, at least 15 each). The widths stay in this browser's
   `localStorage`; they are not saved with a run. Below 900 px the panels stack.
@@ -372,7 +372,9 @@ the operator console.
   the right, rests, then leaves to the left (`ARRIVAL_MS`). Skipped with
   reduced motion.
 - The working, speaking or presenting stage is bright, the others dimmed; a
-  thinking stage's header turns black with "thinking · m:ss". After a run
+  stage's header turns black with "thinking · m:ss" for the agent's whole
+  turn (the clock counts the turn), then "speaking" while its line is said
+  (German: "denkt", "spricht"). After a run
   every stage stays bright until the next run starts.
 - Show and `#choose` drop the common "Visualize" / "Visualisiere" from the
   prompt.

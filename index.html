@@ -175,10 +175,14 @@
         padding: 8px 12px;
         border-bottom: 1px solid #000;
       }
-      /* Thinking: a model call for this agent is running. */
-      .panel.is-thinking .panel-header {
+      /* Thinking: the agent's turn, from its model call until it speaks;
+         then speaking while its line is said. */
+      .panel:is(.is-thinking, .is-speaking) .panel-header {
         background: #000;
         color: #fff;
+      }
+      .panel.is-speaking .panel-header::after {
+        content: "speaking";
       }
       /* The dots count up while the call runs; a fixed width keeps the word still. */
       .panel.is-thinking .panel-header::after {
@@ -200,26 +204,12 @@
           content: "thinking...";
         }
       }
-      /* Speaking: the line the voice is saying right now. Black field, white
-         text: a machine is speaking or thinking (Invert flips it with the page). */
-      .say-line,
-      .panel.is-thinking .thoughts:not(:empty),
-      .stage-thinking:not(:empty),
-      .stage.is-speaking .stage-subtitle {
-        background: #000;
-        color: #fff;
-      }
+      /* Speaking: the line the voice is saying right now. */
       .say-line {
         margin: 0;
         padding: 12px;
         border-bottom: 1px solid #000;
         font-size: 20px;
-      }
-      .panel.is-thinking .thoughts:not(:empty) {
-        padding: 8px 12px;
-      }
-      .stage-thinking:not(:empty) {
-        padding: 2cqh 3cqw;
       }
       .say-line:empty {
         display: none;
@@ -549,7 +539,7 @@
           background-color 160ms ease,
           color 160ms ease;
       }
-      .stage.is-thinking .stage-header {
+      .stage:is(.is-thinking, .is-speaking) .stage-header {
         background: #000;
         color: #fff;
       }
@@ -837,7 +827,7 @@
           <p class="stage-arrival"></p>
         </div>
         <div class="stage-body">
-          <p class="stage-thought stage-thinking" id="criticThoughtText"></p>
+          <p class="stage-thought" id="criticThoughtText"></p>
           <p class="stage-score" id="scoreText"></p>
           <p class="stage-subscores" id="subscoresText"></p>
           <p class="stage-best" id="bestText"></p>
@@ -943,6 +933,7 @@
       const SHOW_LABELS = {
         en: {
           thinking: "thinking",
+          speaking: "speaking",
           attempt: "Attempt",
           best: "best",
           composition: "Composition",
@@ -959,6 +950,7 @@
         },
         de: {
           thinking: "denkt",
+          speaking: "spricht",
           attempt: "Versuch",
           best: "beste",
           composition: "Komposition",
@@ -1457,8 +1449,7 @@
       // "Maker: attempt 1 of 3… · qwen3-vl:8b-instruct · 12 s · 412 characters".
       async function callModel(run, agentName, { text, imageBase64, onText }) {
         await speechQueue;
-        const { panelElement } = panels[agentName];
-        panelElement.classList.add("is-thinking");
+        // The turn starts here and ends when the agent's line has been said.
         updateShow((state) => {
           state.working = agentName;
           state.workingSince = Date.now();
@@ -1499,10 +1490,6 @@
           return answer.text;
         } finally {
           clearInterval(timer);
-          panelElement.classList.remove("is-thinking");
-          updateShow((state) => {
-            state.working = null;
-          });
         }
       }
 
@@ -2314,6 +2301,9 @@
           await runLoop(prompt, promptSource);
         } catch (error) {
           setStatus(`Stopped: ${error.message}`);
+          updateShow((state) => {
+            state.working = null;
+          });
         } finally {
           runButton.disabled = false;
           stopButton.disabled = true;
@@ -2455,6 +2445,8 @@
         return (state) => {
           state.subtitles[agentName] = "";
           state.speaking = null;
+          // The line is said: the turn is over.
+          if (state.working === agentName) state.working = null;
         };
       }
 
@@ -2550,6 +2542,15 @@
 
       function updateShow(change) {
         change(showState);
+        for (const agentName of AGENT_NAMES) {
+          const { panelElement } = panels[agentName];
+          const isSpeaking = showState.speaking === agentName;
+          panelElement.classList.toggle("is-speaking", isSpeaking);
+          panelElement.classList.toggle(
+            "is-thinking",
+            showState.working === agentName && !isSpeaking,
+          );
+        }
         showChannel.postMessage({ type: "state", state: showState });
         if (document.body.classList.contains("is-show")) renderShow(showState);
       }
@@ -2648,7 +2649,10 @@
         showLabels = SHOW_LABELS[state.language] ?? SHOW_LABELS.en;
         for (const agentName of AGENT_NAMES) {
           const { stageElement, promptText, upNextText, subtitleText } = stages[agentName];
-          stageElement.classList.toggle("is-thinking", state.working === agentName);
+          stageElement.classList.toggle(
+            "is-thinking",
+            state.working === agentName && state.speaking !== agentName,
+          );
           stageElement.classList.toggle("is-speaking", state.speaking === agentName);
           // After a run every stage stays lit until the next one starts.
           stageElement.classList.toggle(
@@ -2737,7 +2741,7 @@
             appendElement(list, "li", name, className);
           });
         } else if (ideator.thought) {
-          appendElement(bodyArea, "p", ideator.thought, "stage-thought stage-thinking");
+          appendElement(bodyArea, "p", ideator.thought, "stage-thought");
         }
       }
 
@@ -2749,7 +2753,7 @@
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
           makerWorkArea.replaceChildren();
-          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought stage-thinking");
+          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought");
           else if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
         }
         const thumbnailKey = `${state.runStartedAt}/${maker.thumbnails.length}/${thumbnailArea.clientWidth}`;
@@ -2783,7 +2787,9 @@
       function renderShowTimers(state) {
         for (const agentName of AGENT_NAMES) {
           stages[agentName].timerText.textContent =
-            state.working === agentName
+            state.speaking === agentName
+              ? showLabels.speaking
+              : state.working === agentName
               ? `${showLabels.thinking} · ${formatClock(Date.now() - state.workingSince)}`
               : "";
         }
@@ -3091,6 +3097,7 @@
         // Queued behind the drafts' stage steps, or one of them would cover the final.
         speechQueue = speechQueue.then(() => updateShow((state) => {
           state.runFinishedAt = run.finishedAt ?? null;
+          state.working = null;
           state.presenting = "maker";
           const selection = run.drafts.some(
             (draft) => draft.critique?.promptScore >= SCORE_THRESHOLD,
@@ -3197,18 +3204,12 @@
       // Stands in for a model call: the panel and stage think, then the answer shows.
       async function replayThinking(agentName) {
         await speechQueue;
-        const { panelElement } = panels[agentName];
-        panelElement.classList.add("is-thinking");
         updateShow((state) => {
           state.working = agentName;
           state.workingSince = Date.now();
           state.presenting = agentName;
         });
         await new Promise((resolve) => setTimeout(resolve, REPLAY_THINKING_MS));
-        panelElement.classList.remove("is-thinking");
-        updateShow((state) => {
-          state.working = null;
-        });
       }
 
       // Plays a saved run again with the live loop's display and voices, no model.
@@ -3792,6 +3793,9 @@
             await replayRun(currentRun);
           } catch (error) {
             setStatus(`Replay failed: ${error.message}`);
+            updateShow((state) => {
+              state.working = null;
+            });
           } finally {
             runButton.disabled = false;
             replayButton.disabled = false;
