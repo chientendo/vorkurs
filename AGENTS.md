@@ -170,6 +170,11 @@ Each agent has its own entry in the agent config (Settings, JSON):
 
 The config and the filled agent prompts are saved with every run.
 
+**Model switch:** Settings has one select per agent (Ideator, Maker, Critic
+model): Local (the default entry) or Claude Haiku 5.5, Sonnet 5.5 or Opus 5.5.
+Choosing one rewrites that agent's entry in the config and saves it. An entry
+edited by hand shows as "Custom"; picking a preset again replaces the edit.
+
 Claude instead of the local model (per agent):
 
 ```json

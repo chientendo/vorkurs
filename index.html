@@ -679,6 +679,9 @@
           Anthropic API key (kept in this browser only)
           <input id="apiKeyInput" type="password" autocomplete="off" size="50" />
         </label>
+        <label>Ideator model <select id="ideatorModelSelect"></select></label>
+        <label>Maker model <select id="makerModelSelect"></select></label>
+        <label>Critic model <select id="criticModelSelect"></select></label>
         <label>
           Agent config (JSON)
           <textarea id="agentConfigInput" spellcheck="false"></textarea>
@@ -957,6 +960,14 @@
         },
       };
 
+      // Model switch in Settings: "local" is the default entry, the rest are Claude.
+      const MODEL_PRESETS = {
+        local: "Local · qwen3-vl 8b",
+        "claude-haiku-5-5": "Claude Haiku 5.5",
+        "claude-sonnet-5-5": "Claude Sonnet 5.5",
+        "claude-opus-5-5": "Claude Opus 5.5",
+      };
+
       // Prompt pool from the concept (Notion, V4); de is the original.
       const PROMPT_POOL = [
         ["Emotion and abstract meaning", "loneliness", "Visualize loneliness.", "Visualisiere Einsamkeit."],
@@ -997,6 +1008,12 @@
       const promptSelect = document.querySelector("#promptSelect");
       const apiKeyInput = document.querySelector("#apiKeyInput");
       const agentConfigInput = document.querySelector("#agentConfigInput");
+      const modelSelects = Object.fromEntries(
+        AGENT_NAMES.map((name) => [
+          name,
+          document.querySelector(`#${name}ModelSelect`),
+        ]),
+      );
       const runButton = document.querySelector("#runButton");
       const stopButton = document.querySelector("#stopButton");
       const downloadRunButton = document.querySelector("#downloadRunButton");
@@ -1419,6 +1436,57 @@
           .map((line) => line.slice(2).trim());
         if (keyLines.length > 0) return keyLines.join("\n");
         return (lines[0] ?? "").replace(/^[-*]\s*/, "");
+      }
+
+      function getPresetConfig(presetId, agentName) {
+        if (presetId === "local") return DEFAULT_AGENT_CONFIG[agentName];
+        // Current Claude models always think: no temperature, room for thinking.
+        return {
+          provider: "anthropic",
+          model: presetId,
+          effort: "medium",
+          maxTokens: 16000,
+        };
+      }
+
+      // "custom" when the entry was edited by hand and matches no preset.
+      function findPresetId(config, agentName) {
+        const json = JSON.stringify(config);
+        return (
+          Object.keys(MODEL_PRESETS).find(
+            (presetId) =>
+              JSON.stringify(getPresetConfig(presetId, agentName)) === json,
+          ) ?? "custom"
+        );
+      }
+
+      function showModelSelects() {
+        let agentConfig = {};
+        try {
+          agentConfig = JSON.parse(agentConfigInput.value);
+        } catch {
+          // Broken JSON: every select says custom until it is fixed.
+        }
+        for (const agentName of AGENT_NAMES) {
+          modelSelects[agentName].value = findPresetId(
+            agentConfig[agentName],
+            agentName,
+          );
+        }
+      }
+
+      function switchModel(agentName, presetId) {
+        let agentConfig;
+        try {
+          agentConfig = JSON.parse(agentConfigInput.value);
+        } catch {
+          setStatus("Agent config is not valid JSON; fix it before switching.");
+          showModelSelects();
+          return;
+        }
+        agentConfig[agentName] = getPresetConfig(presetId, agentName);
+        agentConfigInput.value = JSON.stringify(agentConfig, null, 2);
+        localStorage.setItem(STORAGE_KEYS.agentConfig, agentConfigInput.value);
       }
 
       function readAgentConfig() {
@@ -3059,6 +3127,14 @@
         check(getThumbnailColumns(5, 1200, 300) === 12, "few thumbnails keep the minimum columns");
         check(getThumbnailColumns(200, 1200, 300) === 34, "many thumbnails fit the area");
         check(
+          findPresetId(DEFAULT_AGENT_CONFIG.maker, "maker") === "local" &&
+            findPresetId(getPresetConfig("claude-opus-5-5", "critic"), "critic") ===
+              "claude-opus-5-5" &&
+            findPresetId({ ...DEFAULT_AGENT_CONFIG.maker, maxTokens: 1 }, "maker") ===
+              "custom",
+          "model switch recognizes its presets",
+        );
+        check(
           getPromptLabel("Visualize a contradiction.") === "A contradiction" &&
             getPromptLabel("Visualisiere Einsamkeit.") === "Einsamkeit",
           "prompt label drops the common start",
@@ -3121,13 +3197,27 @@
         apiKeyInput.addEventListener("change", () =>
           localStorage.setItem(STORAGE_KEYS.apiKey, apiKeyInput.value.trim()),
         );
-        agentConfigInput.addEventListener("change", () =>
-          localStorage.setItem(STORAGE_KEYS.agentConfig, agentConfigInput.value),
-        );
+        agentConfigInput.addEventListener("change", () => {
+          localStorage.setItem(STORAGE_KEYS.agentConfig, agentConfigInput.value);
+          showModelSelects();
+        });
         document.querySelector("#resetConfigButton").addEventListener("click", () => {
           agentConfigInput.value = JSON.stringify(DEFAULT_AGENT_CONFIG, null, 2);
           localStorage.removeItem(STORAGE_KEYS.agentConfig);
+          showModelSelects();
         });
+        for (const agentName of AGENT_NAMES) {
+          const select = modelSelects[agentName];
+          for (const [presetId, label] of Object.entries(MODEL_PRESETS)) {
+            appendElement(select, "option", label).value = presetId;
+          }
+          appendElement(select, "option", "Custom (edited JSON)").value = "custom";
+          select.lastChild.disabled = true;
+          select.addEventListener("change", () =>
+            switchModel(agentName, select.value),
+          );
+        }
+        showModelSelects();
 
         runButton.addEventListener("click", async () => {
           await startRun(PROMPT_POOL.find((entry) => entry.id === promptSelect.value), "studio");
