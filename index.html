@@ -443,7 +443,7 @@
       }
       .choose-buttons {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
         gap: 8px;
       }
       .choose-buttons button {
@@ -649,6 +649,13 @@
           <textarea id="agentConfigInput" spellcheck="false"></textarea>
         </label>
         <button id="resetConfigButton" type="button">Reset config</button>
+        <label>
+          Language of agents and show
+          <select id="languageSelect">
+            <option value="en">English</option>
+            <option value="de">Deutsch</option>
+          </select>
+        </label>
         <label>Ideator voice <select id="ideatorVoiceSelect"></select></label>
         <label>Maker voice <select id="makerVoiceSelect"></select></label>
         <label>Critic voice <select id="criticVoiceSelect"></select></label>
@@ -790,7 +797,8 @@
       // Attempts in a row without a new best score before the concept is switched.
       const STAGNATION_LIMIT = 5;
       const MAX_TITLE_WORDS = 5;
-      const OUTPUT_LANGUAGE = "English";
+      // The agents write in the language chosen in Settings.
+      const LANGUAGES = { en: "English", de: "German" };
       const CRITIC_IMAGE_HEIGHT = 1024;
       // Memory entries an agent reads: the newest ones only, to fit the context.
       const MEMORY_LENGTH = 20;
@@ -807,6 +815,7 @@
         voicePrefix: "vorkurs.voice.",
         panelShares: "vorkurs.panelShares",
         memory: "vorkurs.memory",
+        language: "vorkurs.language",
       };
       // Interface only, not saved with a run: panel widths in parts of 100.
       const DEFAULT_PANEL_SHARES = [25, 50, 25];
@@ -815,19 +824,47 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
+      // Show view and #choose; the studio itself stays English.
       const SHOW_LABELS = {
-        thinking: "thinking",
-        attempt: "Attempt",
-        best: "best",
-        upNext: "Up next",
-        steer: "steer",
-        newConcept: "new concept",
-        final: "Final",
-        choose: "Choose what the machine works on next",
-        notSent: "Not sent. Please try again.",
+        en: {
+          thinking: "thinking",
+          attempt: "Attempt",
+          best: "best",
+          upNext: "Up next",
+          steer: "steer",
+          newConcept: "new concept",
+          final: "Final",
+          reached: "reached the threshold",
+          bestOf: "stopped: best of {n} attempts",
+          choose: "Choose what the machine works on next",
+          notSent: "Not sent. Please try again.",
+          categories: {},
+        },
+        de: {
+          thinking: "denkt",
+          attempt: "Versuch",
+          best: "beste",
+          upNext: "Als Nächstes",
+          steer: "Kurskorrektur",
+          newConcept: "neues Konzept",
+          final: "Ergebnis",
+          reached: "Schwelle erreicht",
+          bestOf: "gestoppt: bester von {n} Versuchen",
+          choose: "Wähle, woran die Maschine als Nächstes arbeitet",
+          notSent: "Nicht gesendet. Bitte noch einmal versuchen.",
+          categories: {
+            "Emotion and abstract meaning": "Gefühl und abstrakte Bedeutung",
+            "Sensory perception": "Sinneswahrnehmung",
+            "Spatial relations": "Räumliche Beziehungen",
+            "Order and balance": "Ordnung und Gleichgewicht",
+            "Gestalt principles": "Gestaltgesetze",
+            "Design fundamentals": "Gestaltungsgrundlagen",
+          },
+        },
       };
 
-      // Filled into {{NAME}} placeholders in agents/*.md and saved with every run.
+      // Filled into {{NAME}} placeholders in agents/*.md and saved with every run,
+      // together with OUTPUT_LANGUAGE from the language select.
       const SETTINGS = {
         CANVAS_WIDTH,
         CANVAS_HEIGHT,
@@ -838,7 +875,6 @@
         SCORE_THRESHOLD,
         STAGNATION_LIMIT,
         MAX_TITLE_WORDS,
-        OUTPUT_LANGUAGE,
         CRITIC_IMAGE_HEIGHT,
         MEMORY_LENGTH,
         FINAL_SECONDS,
@@ -919,6 +955,7 @@
       const downloadFinalButton = document.querySelector("#downloadFinalButton");
       const statusText = document.querySelector("#statusText");
       const muteInput = document.querySelector("#muteInput");
+      const languageSelect = document.querySelector("#languageSelect");
       const loopInput = document.querySelector("#loopInput");
       const videoButton = document.querySelector("#videoButton");
       const loadRunInput = document.querySelector("#loadRunInput");
@@ -993,6 +1030,7 @@
       // The visitors' choice, waiting for the next run; a later choice replaces it.
       let upNextPrompt = null;
       let isLoopWaiting = false;
+      let showLabels = SHOW_LABELS.en;
       // The server's choice counter as last seen; -1 until the first answer.
       let lastChoiceNumber = -1;
       let lastShowSeenAt = 0;
@@ -1344,7 +1382,7 @@
         return agentConfig;
       }
 
-      async function loadAgentPrompts() {
+      async function loadAgentPrompts(settings) {
         const agentPrompts = {};
         for (const agentName of AGENT_NAMES) {
           const response = await fetch(`agents/${agentName}.md`, { cache: "no-store" });
@@ -1353,7 +1391,7 @@
           }
           const text = await response.text();
           agentPrompts[agentName] = text.replace(/\{\{(\w+)\}\}/g, (placeholder, name) =>
-            name in SETTINGS ? String(SETTINGS[name]) : placeholder,
+            name in settings ? String(settings[name]) : placeholder,
           );
         }
         return agentPrompts;
@@ -1361,9 +1399,9 @@
 
       // ---------- The loop ----------
 
-      function buildMakerMessage(prompt, approach, previousDraft, feedback, rescueNote) {
+      function buildMakerMessage(promptText, approach, previousDraft, feedback, rescueNote) {
         const parts = [
-          `Prompt: ${prompt.en}`,
+          `Prompt: ${promptText}`,
           `Approach to realize:\n${JSON.stringify(approach, null, 2)}`,
         ];
         if (previousDraft) {
@@ -1441,7 +1479,7 @@
         );
         return [
           "Task: switch",
-          `Prompt: ${prompt.en}`,
+          `Prompt: ${prompt[run.language]}`,
           `Closed concepts (never choose these again):\n${closed}`,
           untried.length > 0
             ? `Untried approaches:\n${JSON.stringify(untried, null, 2)}`
@@ -1467,7 +1505,7 @@
           .join("\n");
         return [
           "Task: rescue",
-          `Prompt: ${prompt.en}`,
+          `Prompt: ${prompt[run.language]}`,
           `Current approach:\n${JSON.stringify(concept.approach, null, 2)}`,
           `Latest attempt (its rendered image is attached): attempt ${draft.attempt}, score ${draft.critique.promptScore}, best for this concept ${concept.bestScore ?? "none"}.`,
           `Critic's feedback:\n${draft.critique.feedback || "none"}`,
@@ -1553,14 +1591,18 @@
       }
 
       async function runLoop(prompt, promptSource) {
+        const language = languageSelect.value;
+        const settings = { ...SETTINGS, OUTPUT_LANGUAGE: LANGUAGES[language] };
         const run = {
           startedAt: new Date().toISOString(),
           prompt,
           // "studio", "visitor" or "machine": who chose the prompt.
           promptSource,
-          settings: SETTINGS,
+          // "en" or "de": the prompt text the agents get and the language they write.
+          language,
+          settings,
           agentConfig: readAgentConfig(),
-          agentPrompts: await loadAgentPrompts(),
+          agentPrompts: await loadAgentPrompts(settings),
           voices: muteInput.checked
             ? "muted"
             : Object.fromEntries(AGENT_NAMES.map((name) => [name, voiceSelects[name].value])),
@@ -1580,7 +1622,7 @@
         let approach = await ideate(
           run,
           prompt,
-          [`Prompt: ${prompt.en}`, describeEarlierApproaches(run.memory, prompt.id)].filter(Boolean).join("\n\n"),
+          [`Prompt: ${prompt[run.language]}`, describeEarlierApproaches(run.memory, prompt.id)].filter(Boolean).join("\n\n"),
           "First approaches",
         );
         run.approaches.push(...run.ideations.at(-1).approaches);
@@ -1615,7 +1657,7 @@
             concept.attemptCount += 1;
             setStatus(describeRun(run, `Maker: attempt ${attempt}`));
             const makerText = await callModel(run, "maker", {
-              text: buildMakerMessage(prompt, approach, previousDraft, feedback, rescueNote),
+              text: buildMakerMessage(prompt[run.language], approach, previousDraft, feedback, rescueNote),
               imageBase64: previousImageBase64,
             });
             const makerCall = run.calls.at(-1);
@@ -1654,7 +1696,7 @@
             setStatus(describeRun(run, `Critic: attempt ${attempt}`));
             const critiqueText = await callModel(run, "critic", {
               // People's earlier judgements are text about other works; this one stays unseen.
-              text: [`Prompt: ${prompt.en}`, describeJudgements(run.memory)].filter(Boolean).join("\n\n"),
+              text: [`Prompt: ${prompt[run.language]}`, describeJudgements(run.memory)].filter(Boolean).join("\n\n"),
               imageBase64,
             });
             const critique = extractJson(critiqueText);
@@ -1910,7 +1952,7 @@
       function setUpNext(prompt) {
         upNextPrompt = prompt;
         updateShow((state) => {
-          state.upNext = prompt?.en ?? "";
+          state.upNext = prompt ? getPromptLabel(prompt[languageSelect.value]) : "";
         });
       }
 
@@ -1946,27 +1988,50 @@
         }
       }
 
-      function showChoosePage() {
+      // Show and #choose only: every prompt starts the same way, so the label drops it.
+      function getPromptLabel(text) {
+        const label = text.replace(/^(Visualize|Visualisiere) /, "").replace(/\.$/, "");
+        return label.charAt(0).toUpperCase() + label.slice(1);
+      }
+
+      function setLanguage(language) {
+        languageSelect.value = language;
+        document.documentElement.lang = language;
+        showLabels = SHOW_LABELS[language];
+        updateShow((state) => {
+          state.language = language;
+          state.upNext = upNextPrompt ? getPromptLabel(upNextPrompt[language]) : "";
+        });
+      }
+
+      // #choose or #choose=de: the iPad has its own browser, so the URL sets the language.
+      function showChoosePage(language) {
+        showLabels = SHOW_LABELS[language];
+        document.documentElement.lang = language;
         document.body.classList.add("is-choose");
-        chooseHeading.textContent = SHOW_LABELS.choose;
+        chooseHeading.textContent = showLabels.choose;
         chooseArea.replaceChildren();
         const categories = new Set(PROMPT_POOL.map((prompt) => prompt.category));
         for (const category of categories) {
-          appendElement(chooseArea, "h2", category);
+          appendElement(chooseArea, "h2", showLabels.categories[category] ?? category);
           const buttons = appendElement(chooseArea, "div");
           buttons.className = "choose-buttons";
           const prompts = PROMPT_POOL.filter(
             (entry) => entry.category === category,
           );
           for (const prompt of prompts) {
-            const button = appendElement(buttons, "button", prompt.en);
+            const button = appendElement(
+              buttons,
+              "button",
+              getPromptLabel(prompt[language]),
+            );
             button.type = "button";
-            button.addEventListener("click", () => choosePrompt(prompt));
+            button.addEventListener("click", () => choosePrompt(prompt, language));
           }
         }
       }
 
-      async function choosePrompt(prompt) {
+      async function choosePrompt(prompt, language) {
         try {
           const response = await fetch("next-prompt", {
             method: "POST",
@@ -1974,9 +2039,9 @@
             body: JSON.stringify({ promptId: prompt.id }),
           });
           if (!response.ok) throw new Error(String(response.status));
-          chooseStatusText.textContent = `${SHOW_LABELS.upNext}: ${prompt.en}`;
+          chooseStatusText.textContent = `${showLabels.upNext}: ${getPromptLabel(prompt[language])}`;
         } catch {
-          chooseStatusText.textContent = SHOW_LABELS.notSent;
+          chooseStatusText.textContent = showLabels.notSent;
         }
         clearTimeout(choosePrompt.timer);
         choosePrompt.timer = setTimeout(() => {
@@ -2041,7 +2106,9 @@
 
       function fillVoiceSelects() {
         const voices = speechSynthesis.getVoices();
-        const englishVoices = voices.filter((voice) => voice.lang.startsWith("en"));
+        const languageVoices = voices.filter((voice) =>
+          voice.lang.startsWith(languageSelect.value),
+        );
         AGENT_NAMES.forEach((agentName, index) => {
           const select = voiceSelects[agentName];
           select.replaceChildren();
@@ -2049,7 +2116,7 @@
             appendElement(select, "option", `${voice.name} (${voice.lang})`).value = voice.name;
           }
           const savedName = localStorage.getItem(STORAGE_KEYS.voicePrefix + agentName);
-          const defaultVoice = englishVoices[index] ?? voices[index] ?? voices[0];
+          const defaultVoice = languageVoices[index] ?? voices[index] ?? voices[0];
           select.value = voices.some((voice) => voice.name === savedName)
             ? savedName
             : (defaultVoice?.name ?? "");
@@ -2061,6 +2128,7 @@
       // The studio window runs the loop and owns this state; show windows only draw it.
       function createShowState() {
         return {
+          language: "en",
           prompt: "",
           upNext: "",
           runStartedAt: null,
@@ -2089,7 +2157,13 @@
 
       function resetShow(run) {
         const { upNext } = showState;
-        showState = { ...createShowState(), upNext, prompt: run.prompt.en, runStartedAt: run.startedAt };
+        showState = {
+          ...createShowState(),
+          upNext,
+          language: languageSelect.value,
+          prompt: getPromptLabel(run.prompt[run.language ?? "en"]),
+          runStartedAt: run.startedAt,
+        };
         updateShow(() => {});
       }
 
@@ -2129,7 +2203,7 @@
       // The names only: all of them first, then the chosen one stays.
       function stageIdeation(ideation, isSwitch) {
         const approachNames = (ideation.approaches ?? []).map((approach) => approach.name);
-        const word = isSwitch ? SHOW_LABELS.newConcept : "";
+        const word = isSwitch ? showLabels.newConcept : "";
         queueStage("ideator", (state) => {
           state.ideator = { ...createShowState().ideator, approachNames, word };
         }, approachNames.join(" "));
@@ -2143,7 +2217,7 @@
         queueStage("ideator", (state) => {
           state.ideator = {
             ...createShowState().ideator,
-            word: isSwitch ? SHOW_LABELS.newConcept : SHOW_LABELS.steer,
+            word: isSwitch ? showLabels.newConcept : showLabels.steer,
             approachName: isSwitch ? rescue.approach.name : "",
           };
         }, isSwitch ? rescue.approach.name : "steer");
@@ -2170,6 +2244,7 @@
       }
 
       function renderShow(state) {
+        showLabels = SHOW_LABELS[state.language] ?? SHOW_LABELS.en;
         for (const agentName of AGENT_NAMES) {
           const { stageElement, promptText, subtitleText } = stages[agentName];
           stageElement.classList.toggle("is-thinking", state.working === agentName);
@@ -2208,7 +2283,7 @@
         const { maker, upNext } = state;
         makerLabelText.textContent = maker.label;
         makerTitleText.textContent = maker.title ? `“${maker.title}”` : "";
-        upNextText.textContent = upNext ? `${SHOW_LABELS.upNext}: ${upNext}` : "";
+        upNextText.textContent = upNext ? `${showLabels.upNext}: ${upNext}` : "";
         const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}`;
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
@@ -2231,7 +2306,7 @@
 
       function renderCriticStage(critic) {
         scoreText.textContent = Number.isFinite(critic.score) ? String(critic.score) : "";
-        bestText.textContent = Number.isFinite(critic.bestScore) ? `${SHOW_LABELS.best} ${critic.bestScore}` : "";
+        bestText.textContent = Number.isFinite(critic.bestScore) ? `${showLabels.best} ${critic.bestScore}` : "";
         criticLabelText.textContent = critic.label;
       }
 
@@ -2240,11 +2315,11 @@
         for (const agentName of AGENT_NAMES) {
           stages[agentName].timerText.textContent =
             state.working === agentName
-              ? `${SHOW_LABELS.thinking} · ${formatClock(Date.now() - state.workingSince)}`
+              ? `${showLabels.thinking} · ${formatClock(Date.now() - state.workingSince)}`
               : "";
         }
         makerCountText.textContent = state.maker.attempt
-          ? `${SHOW_LABELS.attempt} ${state.maker.attempt} · ${formatDuration(Date.parse(state.runFinishedAt ?? new Date().toISOString()) - Date.parse(state.runStartedAt))}`
+          ? `${showLabels.attempt} ${state.maker.attempt} · ${formatDuration(Date.parse(state.runFinishedAt ?? new Date().toISOString()) - Date.parse(state.runStartedAt))}`
           : "";
       }
 
@@ -2489,8 +2564,13 @@
         updateShow((state) => {
           state.runFinishedAt = run.finishedAt ?? null;
           state.presenting = "maker";
-          state.maker.label = final ? `${SHOW_LABELS.final} · ${final.selection}` : "";
-          state.critic.label = final ? `${SHOW_LABELS.final} · ${SHOW_LABELS.attempt} ${final.attempt}` : "";
+          const selection = run.drafts.some(
+            (draft) => draft.critique?.promptScore >= SCORE_THRESHOLD,
+          )
+            ? showLabels.reached
+            : showLabels.bestOf.replace("{n}", run.drafts.length);
+          state.maker.label = final ? `${showLabels.final} · ${selection}` : "";
+          state.critic.label = final ? `${showLabels.final} · ${showLabels.attempt} ${final.attempt}` : "";
           if (!final) return;
           state.maker.shapes = final.shapes;
           state.maker.title = final.title;
@@ -2864,6 +2944,16 @@
         check(formatDuration(45000) === "45 s" && formatDuration(8040000) === "2 h 14 min", "run duration");
         check(getThumbnailColumns(5, 1200, 300) === 12, "few thumbnails keep the minimum columns");
         check(getThumbnailColumns(200, 1200, 300) === 34, "many thumbnails fit the area");
+        check(
+          getPromptLabel("Visualize a contradiction.") === "A contradiction" &&
+            getPromptLabel("Visualisiere Einsamkeit.") === "Einsamkeit",
+          "prompt label drops the common start",
+        );
+        check(
+          Object.keys(SHOW_LABELS.en).every((key) => key in SHOW_LABELS.de) &&
+            PROMPT_POOL.every((prompt) => prompt.category in SHOW_LABELS.de.categories),
+          "German has every show label and category",
+        );
         check(resizePanelShares([30, 40, 30], 0, 10).join() === "40,30,30", "divider moves width");
         check(resizePanelShares([30, 40, 30], 1, 50).join() === "30,55,15", "panel keeps its minimum");
         const concepts = [
@@ -3005,6 +3095,16 @@
         muteInput.addEventListener("change", () => {
           if (muteInput.checked && "speechSynthesis" in window) speechSynthesis.cancel();
         });
+        languageSelect.value = localStorage.getItem(STORAGE_KEYS.language) ?? "en";
+        languageSelect.addEventListener("change", () => {
+          localStorage.setItem(STORAGE_KEYS.language, languageSelect.value);
+          setLanguage(languageSelect.value);
+          // The voices follow the language; a voice picked by hand afterwards stays.
+          for (const agentName of AGENT_NAMES) {
+            localStorage.removeItem(STORAGE_KEYS.voicePrefix + agentName);
+          }
+          if ("speechSynthesis" in window) fillVoiceSelects();
+        });
         if ("speechSynthesis" in window) {
           fillVoiceSelects();
           speechSynthesis.addEventListener("voiceschanged", fillVoiceSelects);
@@ -3050,8 +3150,9 @@
           canvas.toBlob((blob) => downloadBlob(`${getDraftFileStem(viewerDraft)}.png`, blob));
         });
 
-        if (location.hash === "#choose") {
-          showChoosePage();
+        const chooseMatch = location.hash.match(/^#choose(?:=(en|de))?$/);
+        if (chooseMatch) {
+          showChoosePage(chooseMatch[1] ?? "en");
           return;
         }
         // #show or #show=maker: a pure display that draws what the studio sends.
@@ -3072,6 +3173,7 @@
             lastShowSeenAt = Date.now();
             showChannel.postMessage({ type: "state", state: showState });
           });
+          setLanguage(languageSelect.value);
           showButton.addEventListener("click", () => setShowMode(true));
           pollNextPrompt();
           setInterval(pollNextPrompt, 3000);

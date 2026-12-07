@@ -302,9 +302,10 @@ the operator console.
 - The next prompt is the visitors' choice waiting in **Up next** (one slot; a
   later choice replaces it), otherwise one the machine picks at random from
   the pool. Up next stands on the Maker stage.
-- **Visitors choose on an iPad:** it opens `http://<mac name>:8080/#choose`
-  (the name `server.py` prints at start), a page of large buttons, one per
-  prompt in the pool. A tap posts the prompt id to `server.py`; the studio
+- **Visitors choose on an iPad** (an iPhone works too, for testing): it opens
+  `http://<mac name>:8080/#choose`, or `#choose=de` in German (the name
+  `server.py` prints at start), a page of large buttons, one per prompt in
+  the pool. A tap posts the prompt id to `server.py`; the studio
   asks every 3 s and puts a new choice into Up next. Only ids from
   `PROMPT_POOL` count; a choice made before the studio opened is ignored. If
   the post fails, the iPad says so.
@@ -316,6 +317,18 @@ the operator console.
   `"machine"`.
 - Stop ends the current run (best-of, as always); the loop goes on after the
   pause. Untick Loop to end it.
+
+### Language
+
+- **Language** in Settings: English or German, kept in this browser. It sets
+  `OUTPUT_LANGUAGE` in the agent prompts, the prompt text the agents get
+  (`prompt.en` or `prompt.de`), the labels of the show view and the default
+  voices: changing it picks the first voices of that language.
+- Saved with the run as `run.language` and in `run.settings`. A run keeps the
+  language it started with.
+- The studio, timelapse and downloads stay English.
+- Show view and `#choose` drop the common "Visualize" / "Visualisiere" from
+  the prompt; the agents always get the full prompt.
 
 ### Attempt posters and the viewer
 
