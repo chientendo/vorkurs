@@ -208,3 +208,109 @@ function appendElement(parent, tagName, text = "", className = "") {
   parent.append(element);
   return element;
 }
+
+// ---------- Look ----------
+
+const BAYER_MATRIX = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+const DITHER_MS = 1100;
+
+function isReducedMotion() {
+  return matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+// Ordered dither: a grey turns into a dot where it is darker than the matrix cell.
+function isDitherDot(brightness, x, y) {
+  return brightness < (BAYER_MATRIX[y % 4][x % 4] + 0.5) / 16;
+}
+
+// The blur makes greys out of black and white, the dither turns them into dots.
+function drawDithered(canvas, image, cell, blur) {
+  const columns = Math.ceil(canvas.width / cell);
+  const rows = Math.ceil(canvas.height / cell);
+  const small = document.createElement("canvas");
+  small.width = columns;
+  small.height = rows;
+  const smallContext = small.getContext("2d", { willReadFrequently: true });
+  smallContext.fillStyle = "#fff";
+  smallContext.fillRect(0, 0, columns, rows);
+  // shortcut: Safari before 18 ignores canvas filters, the dots then come out sharp.
+  smallContext.filter = `blur(${blur / cell}px)`;
+  smallContext.drawImage(image, 0, 0, columns, rows);
+  const pixels = smallContext.getImageData(0, 0, columns, rows).data;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#000";
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < columns; x += 1) {
+      if (isDitherDot(pixels[(y * columns + x) * 4] / 255, x, y)) {
+        context.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+}
+
+// Display only: a canvas over the finished SVG resolves from coarse dots into it,
+// then goes. The SVG itself, downloads and the Critic's image are never touched.
+async function ditherIn(svgElement) {
+  const host = svgElement.parentElement;
+  const rect = svgElement.getBoundingClientRect();
+  if (isReducedMotion() || !host || rect.width === 0) return;
+  host.classList.add("dither-host");
+  const hostRect = host.getBoundingClientRect();
+  const scale = Math.min(devicePixelRatio, 2);
+  const canvas = document.createElement("canvas");
+  canvas.className = "dither-canvas";
+  canvas.width = Math.round(rect.width * scale);
+  canvas.height = Math.round(rect.height * scale);
+  Object.assign(canvas.style, {
+    left: `${rect.left - hostRect.left - host.clientLeft + host.scrollLeft}px`,
+    top: `${rect.top - hostRect.top - host.clientTop + host.scrollTop}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  });
+  const image = await loadSvgImage(svgElement.outerHTML);
+  host.append(canvas);
+  const startedAt = performance.now();
+  await new Promise((resolve) => {
+    const step = (now) => {
+      const progress = Math.min(1, (now - startedAt) / DITHER_MS);
+      const eased = 1 - (1 - progress) ** 3;
+      const cell = Math.max(1, Math.round((16 - 15 * eased) * scale));
+      drawDithered(canvas, image, cell, 70 * scale * (1 - eased));
+      if (progress < 1 && canvas.isConnected) requestAnimationFrame(step);
+      else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+  canvas.remove();
+}
+
+// A line types in behind a block cursor; a newer line on the same element stops it.
+// The whole line takes at most totalMs, so it never outruns the show's reading time.
+function typeText(element, text, totalMs = 1500) {
+  const token = {};
+  element.typeToken = token;
+  const textNode = document.createTextNode("");
+  const cursor = document.createElement("span");
+  cursor.className = "type-cursor";
+  element.replaceChildren(textNode, cursor);
+  if (isReducedMotion()) {
+    textNode.data = text;
+    return;
+  }
+  const characterMs = Math.min(32, totalMs / Math.max(1, text.length));
+  let index = 0;
+  const step = () => {
+    if (element.typeToken !== token) return;
+    index += 1;
+    textNode.data = text.slice(0, index);
+    if (index < text.length) setTimeout(step, characterMs);
+  };
+  step();
+}
