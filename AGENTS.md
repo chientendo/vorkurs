@@ -321,7 +321,10 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 ### Panels
 
 - On top, the **control bar**: prompt, Run, Stop, Mute, downloads, Load run,
-  Replay, timelapse, Invert, and Settings as a fold-out.
+  Replay, timelapse, Invert, Show view, **Open station…** and Settings as a
+  fold-out. Open station opens a show window (all stages or one), the design
+  station, the voting station, the archive (also `#admin`) or `#choose` in a
+  new tab, so a run in the studio goes on.
 - Below it, the **run strip**: prompt, concept, its best score, attempts
   without gain (`2/5`), the agent at work, and while a call runs its model,
   seconds and characters. When the run ends it shows the final and how it was
@@ -375,7 +378,9 @@ the operator console.
   holds the **concept clock**. When a run ends, the stage prints the run's
   **receipt** over its whole body, line by line: prompt, each concept with its
   best score and attempts, attempts, rescues, duration, final score against
-  the threshold, models, the final's title and how it was chosen.
+  the threshold, models, the final's title and how it was chosen. It prints
+  once per run; shown again (language changed, show view reopened) it simply
+  stands.
 - **Maker stage:** while the Maker thinks, one key thought at a time stands
   where the work will appear; then the newest work and title; "Attempt n · time since the run
   started"; a field of thumbnails of every visible attempt that shrinks as it
@@ -512,7 +517,12 @@ the operator console.
 - **Make timelapse video** turns the current run into a video, rebuilt from the
   run data, not recorded from the screen: a title card, a card per concept
   with the Ideator's line, every attempt (0.5 s) with attempt, concept, score,
-  title and the Critic's line, then the final (3 s) with its selection.
+  title and the Critic's line, then the final (3 s) with its selection, then
+  the run's receipt (6 s).
+- It has the show's dark look (`VIDEO_COLORS`): figure labels, corner
+  brackets, Plex Mono and Space Grotesk. Each attempt dithers in over its
+  first 40 %, the final stands clean, and under every work the score trace
+  shows the run up to that attempt.
 - 1080 × 1766 px. MP4 where the browser records it, otherwise WebM.
 - It records in real time: keep the tab visible, hidden tabs slow down timers.
 - No sound: browser voices cannot be recorded.

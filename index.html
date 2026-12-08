@@ -110,6 +110,14 @@
       .control-bar label {
         margin: 0;
       }
+      .station-select {
+        font: 400 12px var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 3px 4px;
+        border-color: var(--ink);
+        cursor: pointer;
+      }
       .settings summary {
         font: 12px var(--mono);
         letter-spacing: 0.06em;
@@ -793,6 +801,9 @@
         letter-spacing: 0.04em;
         white-space: normal;
       }
+      .receipt-line.is-printed {
+        animation: none;
+      }
       @keyframes receipt-print {
         from {
           opacity: 0;
@@ -852,6 +863,19 @@
       </button>
       <button id="invertButton" type="button">Invert</button>
       <button id="showButton" type="button">Show view</button>
+      <!-- Opens a station in a new tab, so a run here goes on. -->
+      <select id="stationSelect" class="station-select" aria-label="Open a station">
+        <option value="">Open station…</option>
+        <option value="#show">Show, all stages</option>
+        <option value="#show=ideator">Show, Ideator</option>
+        <option value="#show=maker">Show, Maker</option>
+        <option value="#show=critic">Show, Critic</option>
+        <option value="draw.html">Design station</option>
+        <option value="vote.html">Voting station</option>
+        <option value="archive.html">Archive</option>
+        <option value="archive.html#admin">Archive, admin</option>
+        <option value="#choose">iPad: choose next prompt</option>
+      </select>
     </header>
 
     <details class="settings">
@@ -1047,11 +1071,20 @@
       const CRITIC_IMAGE_HEIGHT = 1024;
       // Memory entries an agent reads: the newest ones only, to fit the context.
       const MEMORY_LENGTH = 20;
-      // Timelapse: A3 image plus a caption bar, seconds per frame type.
+      // Timelapse: a portrait frame in the show's dark look, seconds per frame type.
       const VIDEO_WIDTH = 1080;
-      const VIDEO_IMAGE_HEIGHT = Math.round((VIDEO_WIDTH * CANVAS_HEIGHT) / CANVAS_WIDTH);
-      const VIDEO_CAPTION_HEIGHT = 240;
-      const VIDEO_SECONDS = { card: 2, attempt: 0.5, final: 3 };
+      const VIDEO_HEIGHT = 1766;
+      const VIDEO_SECONDS = { card: 2, attempt: 0.5, final: 3, receipt: 6 };
+      // The dark tokens of style.css, for the canvas, which cannot read CSS variables of another mode.
+      const VIDEO_COLORS = {
+        ground: "#050607",
+        ink: "#e8ebee",
+        line: "#2e343a",
+        secondary: "#a3aab2",
+        muted: "#6c747d",
+        accent: "#4d86ff",
+        live: "#22d3ee",
+      };
       const AGENT_NAMES = ["ideator", "maker", "critic"];
       const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
       const STORAGE_KEYS = {
@@ -1242,6 +1275,7 @@
       );
       const invertButton = document.querySelector("#invertButton");
       const showButton = document.querySelector("#showButton");
+      const stationSelect = document.querySelector("#stationSelect");
       const stages = Object.fromEntries(
         AGENT_NAMES.map((agentName) => {
           const stageElement = document.querySelector(`#${agentName}Stage`);
@@ -1299,6 +1333,8 @@
       // Speech and the show's reading pace share one queue; callModel waits for it.
       let speechQueue = Promise.resolve();
       let showState = createShowState();
+      // The run whose receipt has printed on this screen.
+      let printedReceiptRun = null;
       // The visitors' choice, waiting for the next run; a later choice replaces it.
       let upNextPrompt = null;
       let isLoopWaiting = false;
@@ -2817,10 +2853,22 @@
         bodyArea.replaceChildren();
         stageElement.classList.toggle("has-receipt", Boolean(receipt));
         if (receipt) {
+          // It prints once per run; shown again (another language, the show view
+          // reopened) it simply stands.
+          const isPrinted = printedReceiptRun === receipt.startedAt;
+          printedReceiptRun = receipt.startedAt;
           buildReceiptLines(receipt, showLabels).forEach((line, index) => {
             const lineElement = appendElement(bodyArea, "p", line.text, "receipt-line");
             lineElement.classList.toggle("is-large", Boolean(line.isLarge));
-            lineElement.style.animationDelay = `${index * RECEIPT_LINE_MS}ms`;
+            if (isPrinted) lineElement.classList.add("is-printed");
+            else lineElement.style.animationDelay = `${index * RECEIPT_LINE_MS}ms`;
+          });
+          // Once every line stands, the animation is taken off, so showing the
+          // stage again (display none and back) does not print it a second time.
+          bodyArea.lastElementChild?.addEventListener("animationend", () => {
+            for (const lineElement of bodyArea.querySelectorAll(".receipt-line")) {
+              lineElement.classList.add("is-printed");
+            }
           });
           return;
         }
@@ -3069,7 +3117,11 @@
           attemptCount: run.drafts.length,
           rescueCount: (run.rescues ?? []).length,
           final: run.final
-            ? { attempt: run.final.attempt, title: run.final.title, score: run.final.promptScore }
+            ? {
+                attempt: run.final.attempt,
+                title: run.final.title,
+                score: run.final.promptScore ?? run.final.matchScore ?? "—",
+              }
             : null,
           isReached: run.drafts.some((draft) => draft.critique?.promptScore >= SCORE_THRESHOLD),
           models: Object.fromEntries(
@@ -3720,85 +3772,270 @@
 
       // ---------- Timelapse ----------
 
-      // Each frame: { image (optional), lines, seconds }.
+      // Each frame: { kind, seconds, ... }. Kinds: title, concept, attempt, final, receipt.
       async function buildTimelapseFrames(run) {
+        const traceAttempts = run.drafts.map((draft) => ({
+          conceptNumber: draft.conceptNumber ?? 1,
+          score: draft.critique?.promptScore ?? draft.match?.matchScore ?? null,
+        }));
         const frames = [
-          { lines: ["VORKURS", run.prompt.en, run.startedAt.slice(0, 10)], seconds: VIDEO_SECONDS.card },
+          {
+            kind: "title",
+            prompt: run.prompt.en,
+            date: run.startedAt.slice(0, 10),
+            seconds: VIDEO_SECONDS.card,
+          },
         ];
         let conceptNumber = 0;
-        for (const draft of run.drafts) {
+        for (const [index, draft] of run.drafts.entries()) {
           if ((draft.conceptNumber ?? 1) !== conceptNumber) {
             conceptNumber = draft.conceptNumber ?? 1;
             const concept = run.concepts?.[conceptNumber - 1];
             frames.push({
-              lines: [`Concept ${conceptNumber} · ${concept?.approach?.name ?? ""}`, concept?.ideatorSay ?? ""],
+              kind: "concept",
+              conceptNumber,
+              name: concept?.approach?.name ?? "",
+              say: concept?.ideatorSay ?? "",
               seconds: VIDEO_SECONDS.card,
             });
           }
-          if (!draft.isReadable) {
-            frames.push({ lines: [`Attempt ${draft.attempt}`, "Unreadable answer."], seconds: VIDEO_SECONDS.attempt });
-            continue;
-          }
-          const score = draft.critique?.promptScore ?? draft.match?.matchScore ?? "–";
           frames.push({
-            image: await loadSvgImage(renderSvg(draft.shapes)),
-            lines: [
-              `Attempt ${draft.attempt} · Concept ${conceptNumber} · Score ${score}`,
-              `“${draft.title}”`,
-              draft.critique?.say ?? "",
-            ],
+            kind: "attempt",
+            image: draft.isReadable && !draft.isEmpty ? await loadSvgImage(renderSvg(draft.shapes)) : null,
+            attempt: draft.attempt,
+            conceptNumber,
+            level: draft.level ?? "",
+            score: traceAttempts[index].score,
+            title: draft.isReadable && !draft.isEmpty ? draft.title ?? "" : "",
+            say: !draft.isReadable
+              ? "Unreadable answer, counted as an attempt."
+              : draft.isEmpty
+              ? "Nothing visible, counted as an attempt."
+              : draft.critique?.say ?? "",
+            traceAttempts: traceAttempts.slice(0, index + 1),
             seconds: VIDEO_SECONDS.attempt,
           });
         }
         const { final } = run;
-        frames.push(
-          final
-            ? {
-                image: await loadSvgImage(renderSvg(final.shapes)),
-                lines: [
-                  `Final · attempt ${final.attempt} · score ${final.promptScore ?? final.matchScore}`,
-                  `“${final.title}”`,
-                  final.selection ?? "",
-                ],
-                seconds: VIDEO_SECONDS.final,
-              }
-            : { lines: ["No final."], seconds: VIDEO_SECONDS.final },
-        );
+        if (final) {
+          frames.push({
+            kind: "final",
+            image: await loadSvgImage(renderSvg(final.shapes)),
+            attempt: final.attempt,
+            conceptNumber: final.conceptNumber ?? 1,
+            score: final.promptScore ?? final.matchScore ?? null,
+            title: final.title,
+            say: final.selection ?? "",
+            traceAttempts,
+            seconds: VIDEO_SECONDS.final,
+          });
+        }
+        frames.push({
+          kind: "receipt",
+          lines: buildReceiptLines(describeReceipt(run), SHOW_LABELS.en),
+          seconds: VIDEO_SECONDS.receipt,
+        });
         return frames;
       }
 
-      function drawFrame(context, frame) {
+      // The work's place in the frame: A3, centred between the header and the caption.
+      function getVideoImageRect() {
+        const top = 132;
+        const height = VIDEO_HEIGHT - top - 470;
+        const width = Math.round((height * CANVAS_WIDTH) / CANVAS_HEIGHT);
+        return { x: Math.round((VIDEO_WIDTH - width) / 2), y: top, width, height };
+      }
+
+      // progress: 0 to 1 through the frame's time.
+      function drawFrame(context, frame, progress = 1) {
         const { width, height } = context.canvas;
-        context.fillStyle = "#fff";
+        context.fillStyle = VIDEO_COLORS.ground;
         context.fillRect(0, 0, width, height);
-        context.fillStyle = "#000";
-        if (frame.image) {
-          context.drawImage(frame.image, 0, 0, width, VIDEO_IMAGE_HEIGHT);
-          context.fillRect(0, VIDEO_IMAGE_HEIGHT, width, 2);
-          drawLines(context, frame.lines, VIDEO_IMAGE_HEIGHT + 48, 28);
+        context.textBaseline = "alphabetic";
+        const header = {
+          title: ["Fig. 00 / Run", "VORKURS"],
+          concept: [`Fig. 01 / Ideator`, `Concept ${String(frame.conceptNumber).padStart(2, "0")}`],
+          attempt: ["Fig. 02 / Maker", `Att ${String(frame.attempt).padStart(4, "0")}`],
+          final: ["Fig. 02 / Final", `Att ${String(frame.attempt).padStart(4, "0")}`],
+          receipt: ["Fig. 04 / Receipt", "VORKURS"],
+        }[frame.kind];
+        drawVideoHeader(context, header);
+        if (frame.kind === "title") {
+          drawVideoBrackets(context, 48, 120, width - 96, height - 168);
+          drawVideoText(context, "VORKURS / machine loop", 96, height / 2 - 120, { size: 24, color: VIDEO_COLORS.muted });
+          const y = drawWrapped(context, frame.prompt, 96, height / 2 - 30, { size: 72, font: "sans", weight: 500 });
+          drawVideoText(context, frame.date, 96, y + 40, { size: 24, color: VIDEO_COLORS.muted });
+        } else if (frame.kind === "concept") {
+          drawVideoBrackets(context, 48, 120, width - 96, height - 168);
+          drawVideoText(context, `* Concept ${frame.conceptNumber}`, 96, height / 2 - 160, { size: 26, color: VIDEO_COLORS.live });
+          const y = drawWrapped(context, frame.name, 96, height / 2 - 70, { size: 64, font: "sans", weight: 500 });
+          drawWrapped(context, frame.say ? `“${frame.say}”` : "", 96, y + 40, { size: 28, color: VIDEO_COLORS.secondary, maxLines: 6 });
+        } else if (frame.kind === "receipt") {
+          // The receipt prints line by line over the first half of its time, then stands.
+          const shownCount = Math.ceil(frame.lines.length * Math.min(1, progress * 2));
+          let y = 200;
+          for (const line of frame.lines.slice(0, shownCount)) {
+            const size = line.isLarge ? 52 : 34;
+            y = drawWrapped(context, line.text, 96, y, { size, weight: line.isLarge ? 500 : 400 }) - size * 0.2;
+          }
         } else {
-          drawLines(context, frame.lines, height / 2 - 80, 40);
+          drawVideoWork(context, frame, frame.kind === "attempt" ? progress : 1);
+          drawVideoCaption(context, frame);
         }
       }
 
-      function drawLines(context, lines, top, fontSize) {
-        context.font = `${fontSize}px ui-monospace, Menlo, monospace`;
-        const margin = 48;
-        let y = top;
-        for (const line of lines.filter(Boolean)) {
-          let row = "";
-          for (const word of line.split(" ")) {
-            if (context.measureText(`${row} ${word}`).width > context.canvas.width - 2 * margin && row) {
-              context.fillText(row, margin, y);
-              y += fontSize * 1.4;
-              row = word;
-            } else {
-              row = row ? `${row} ${word}` : word;
-            }
-          }
-          context.fillText(row, margin, y);
-          y += fontSize * 1.6;
+      function drawVideoHeader(context, [left, right]) {
+        const { width } = context.canvas;
+        context.strokeStyle = VIDEO_COLORS.ink;
+        context.lineWidth = 1.5;
+        context.strokeRect(48.5, 40.5, width - 97, 48);
+        drawVideoText(context, left.toUpperCase(), 68, 72, { size: 20, weight: 500, spacing: 2 });
+        context.textAlign = "right";
+        drawVideoText(context, right.toUpperCase(), width - 68, 72, { size: 20, weight: 500, spacing: 2 });
+        context.textAlign = "left";
+      }
+
+      // Four L shapes instead of a box, as on the stages.
+      function drawVideoBrackets(context, x, y, width, height, length = 28) {
+        context.strokeStyle = VIDEO_COLORS.ink;
+        context.lineWidth = 2;
+        context.beginPath();
+        for (const [cornerX, cornerY, directionX, directionY] of [
+          [x, y, 1, 1],
+          [x + width, y, -1, 1],
+          [x, y + height, 1, -1],
+          [x + width, y + height, -1, -1],
+        ]) {
+          context.moveTo(cornerX + directionX * length, cornerY);
+          context.lineTo(cornerX, cornerY);
+          context.lineTo(cornerX, cornerY + directionY * length);
         }
+        context.stroke();
+      }
+
+      // An attempt dithers in over the first 40 % of its time; the final stands clean.
+      function drawVideoWork(context, frame, progress) {
+        const rect = getVideoImageRect();
+        drawVideoBrackets(context, rect.x - 24, rect.y - 24, rect.width + 48, rect.height + 48);
+        context.fillStyle = "#fff";
+        context.fillRect(rect.x, rect.y, rect.width, rect.height);
+        if (!frame.image) {
+          drawVideoText(context, "— no visible work —", rect.x + 40, rect.y + rect.height / 2, { size: 26, color: "#000" });
+          return;
+        }
+        const ditherProgress = Math.min(1, progress / 0.4);
+        if (ditherProgress >= 1) {
+          context.drawImage(frame.image, rect.x, rect.y, rect.width, rect.height);
+          return;
+        }
+        const eased = 1 - (1 - ditherProgress) ** 3;
+        const canvas = document.createElement("canvas");
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        drawDithered(canvas, frame.image, Math.max(1, Math.round(16 - 15 * eased)), 70 * (1 - eased));
+        context.drawImage(canvas, rect.x, rect.y);
+      }
+
+      // Below the work: number, concept and level; title; the Critic's line; score; trace.
+      function drawVideoCaption(context, frame) {
+        const { width, height } = context.canvas;
+        const top = getVideoImageRect().y + getVideoImageRect().height + 64;
+        context.strokeStyle = VIDEO_COLORS.line;
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(48, top - 16);
+        context.lineTo(width - 48, top - 16);
+        context.stroke();
+        const meta = [`Attempt ${frame.attempt}`, `Concept ${frame.conceptNumber}`, frame.level].filter(Boolean);
+        drawVideoText(context, meta.join(" · ").toUpperCase(), 48, top + 20, { size: 20, color: VIDEO_COLORS.muted, spacing: 1.5 });
+        const titleBottom = drawWrapped(context, frame.title ? `“${frame.title}”` : "", 48, top + 72, {
+          size: 40,
+          font: "sans",
+          weight: 500,
+          maxWidth: width - 360,
+          maxLines: 2,
+        });
+        drawWrapped(context, frame.say, 48, titleBottom + 4, {
+          size: 22,
+          color: VIDEO_COLORS.secondary,
+          maxWidth: width - 360,
+          maxLines: 3,
+        });
+        context.textAlign = "right";
+        drawVideoText(context, "SCORE", width - 48, top + 20, { size: 20, color: VIDEO_COLORS.muted, spacing: 1.5 });
+        drawVideoText(context, frame.score ?? "—", width - 40, top + 170, { size: 150, font: "sans", weight: 500 });
+        context.textAlign = "left";
+        drawVideoTrace(context, frame.traceAttempts, 48, height - 150, width - 96, 100);
+      }
+
+      // The score trace of the stages: the run so far, the threshold dashed, best blue, newest cyan.
+      function drawVideoTrace(context, attempts, x, y, width, height) {
+        const slotCount = Math.max(TRACE_MIN_SLOTS, attempts.length);
+        const slotWidth = width / slotCount;
+        const best = getBestScore(attempts);
+        const bestIndex = attempts.findIndex((attempt) => attempt.score === best);
+        const toY = (score) => y + height - (score / 100) * height;
+        attempts.forEach((attempt, index) => {
+          if (attempt.score === null) {
+            context.fillStyle = VIDEO_COLORS.muted;
+            context.fillRect(x + index * slotWidth + slotWidth * 0.15, y + height - 3, slotWidth * 0.7, 3);
+            return;
+          }
+          context.fillStyle =
+            index === bestIndex
+              ? VIDEO_COLORS.accent
+              : index === attempts.length - 1
+              ? VIDEO_COLORS.live
+              : VIDEO_COLORS.ink;
+          context.fillRect(x + index * slotWidth + slotWidth * 0.15, toY(attempt.score), slotWidth * 0.7, y + height - toY(attempt.score));
+        });
+        context.strokeStyle = VIDEO_COLORS.accent;
+        context.lineWidth = 1.5;
+        context.setLineDash([8, 6]);
+        context.beginPath();
+        context.moveTo(x, toY(SCORE_THRESHOLD));
+        context.lineTo(x + width, toY(SCORE_THRESHOLD));
+        context.stroke();
+        context.setLineDash([]);
+        drawVideoText(context, `┄ ${SCORE_THRESHOLD}${best === null ? "" : ` · BEST ${best}`}`, x, y - 14, { size: 18, color: VIDEO_COLORS.muted });
+      }
+
+      function setVideoFont(context, { size = 28, font = "mono", weight = 400 } = {}) {
+        const family = font === "sans" ? '"Space Grotesk", sans-serif' : '"IBM Plex Mono", monospace';
+        context.font = `${weight} ${size}px ${family}`;
+      }
+
+      function drawVideoText(context, text, x, y, options = {}) {
+        setVideoFont(context, options);
+        context.letterSpacing = `${options.spacing ?? 0}px`;
+        context.fillStyle = options.color ?? VIDEO_COLORS.ink;
+        context.fillText(String(text), x, y);
+        context.letterSpacing = "0px";
+      }
+
+      // Wraps at words; returns the y below the last line.
+      function drawWrapped(context, text, x, y, options = {}) {
+        const { size = 28, maxWidth = context.canvas.width - 2 * x, maxLines = Infinity } = options;
+        if (!text) return y;
+        setVideoFont(context, options);
+        const rows = [];
+        let row = "";
+        for (const word of String(text).split(" ")) {
+          if (row && context.measureText(`${row} ${word}`).width > maxWidth) {
+            rows.push(row);
+            row = word;
+          } else {
+            row = row ? `${row} ${word}` : word;
+          }
+        }
+        rows.push(row);
+        const shown = rows.slice(0, maxLines);
+        if (rows.length > maxLines) shown[maxLines - 1] += " …";
+        for (const shownRow of shown) {
+          y += size * 1.3;
+          drawVideoText(context, shownRow, x, y, options);
+        }
+        return y + size * 0.4;
       }
 
       // Records in real time; a hidden tab slows timers and spoils the video.
@@ -3807,12 +4044,17 @@
           (type) => MediaRecorder.isTypeSupported(type),
         );
         if (!mimeType) throw new Error("This browser cannot record video.");
+        await Promise.all(
+          ['500 40px "Space Grotesk"', '40px "IBM Plex Mono"', '500 40px "IBM Plex Mono"'].map((font) =>
+            document.fonts.load(font),
+          ),
+        );
         const frames = await buildTimelapseFrames(run);
         const canvas = document.createElement("canvas");
         canvas.width = VIDEO_WIDTH;
-        canvas.height = VIDEO_IMAGE_HEIGHT + VIDEO_CAPTION_HEIGHT;
+        canvas.height = VIDEO_HEIGHT;
         const context = canvas.getContext("2d");
-        drawFrame(context, frames[0]);
+        drawFrame(context, frames[0], 0);
         const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType });
         const chunks = [];
         recorder.ondataavailable = (event) => chunks.push(event.data);
@@ -3820,9 +4062,10 @@
         recorder.start();
         for (const [index, frame] of frames.entries()) {
           setStatus(`Recording timelapse: frame ${index + 1} of ${frames.length}. Keep this tab visible.`);
-          const endTime = performance.now() + frame.seconds * 1000;
+          const startTime = performance.now();
+          const endTime = startTime + frame.seconds * 1000;
           while (performance.now() < endTime) {
-            drawFrame(context, frame);
+            drawFrame(context, frame, (performance.now() - startTime) / (frame.seconds * 1000));
             await new Promise((resolve) => setTimeout(resolve, 1000 / 15));
           }
         }
@@ -3975,6 +4218,14 @@
         check(Math.abs(dialX - 10) < 1e-9 && Math.abs(dialY) < 1e-9, "dial: 90 degrees is three o'clock");
         check(getArcPath(10, 0, 270).includes(" 0 1 1 "), "dial: an arc over 180 degrees takes the long way");
         check(getClockSlotCount(3) === CLOCK_MIN_SLOTS && getClockSlotCount(40) === 41, "dial grows past its slots");
+        const videoRect = getVideoImageRect();
+        check(
+          Math.abs(videoRect.width / videoRect.height - CANVAS_WIDTH / CANVAS_HEIGHT) < 0.01 &&
+            videoRect.x > 0 &&
+            videoRect.x + videoRect.width < VIDEO_WIDTH &&
+            videoRect.y + videoRect.height < VIDEO_HEIGHT - 400,
+          "timelapse: the work keeps A3 and leaves room for the caption",
+        );
         check(fillReceiptLine("ATTEMPTS", "18").length === RECEIPT_WIDTH, "receipt line fills its width");
         const longLine = fillReceiptLine("01 A VERY LONG APPROACH NAME THAT DOES NOT FIT", "96 x7");
         check(longLine.length === RECEIPT_WIDTH && longLine.includes("…"), "receipt shortens a long name");
@@ -4380,6 +4631,10 @@
           });
           setLanguage(languageSelect.value);
           showButton.addEventListener("click", () => setShowMode(true));
+          stationSelect.addEventListener("change", () => {
+            if (stationSelect.value) window.open(new URL(stationSelect.value, location.href), "_blank");
+            stationSelect.value = "";
+          });
           pollNextPrompt();
           setInterval(pollNextPrompt, 3000);
           // Escape leaves the show view in the studio window; show windows have nothing else.
