@@ -876,6 +876,8 @@
         }
         criticThoughtText.textContent = getLabel("criticLooking");
         isCritiquing = true;
+        // Below the work on a tablet: the verdict scrolls into view.
+        criticBlock.scrollIntoView({ behavior: "smooth", block: "end" });
         restartIdleTimer();
         const workId = savedWorkId;
         const critiqueLanguage = language;
@@ -937,6 +939,7 @@
           criticScoreText.textContent = String(critique.promptScore);
           criticSubscoresText.textContent = `${getLabel("composition")} ${critique.compositionScore} · ${getLabel("feel")} ${critique.feelScore}`;
           criticSayText.textContent = critique.say || critique.feedback;
+          criticBlock.scrollIntoView({ behavior: "smooth", block: "end" });
           // Stored on the work, as a run keeps a critique: what shaped it goes along.
           fetch(`/works/${workId}/critique`, {
             method: "POST",
