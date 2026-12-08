@@ -14,8 +14,11 @@
         padding: 2rem 2rem 4rem;
       }
       .page-title {
-        font-size: 1rem;
-        color: var(--secondary);
+        font-size: 0.85rem;
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
         padding-right: 8rem;
       }
       .numbers {
@@ -24,8 +27,15 @@
         gap: 2rem;
         margin: 1.5rem 0 3rem;
       }
+      .numbers section {
+        padding: 1.2rem 1.4rem;
+      }
       .numbers h2 {
-        font-size: 1.1rem;
+        font-size: 0.8rem;
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--secondary);
         margin-bottom: 0.5rem;
       }
       .number-row {
@@ -41,22 +51,36 @@
         font-size: 3.5rem;
         font-weight: 500;
         line-height: 1;
+        font-variant-numeric: tabular-nums;
       }
       .number-note {
         margin-top: 0.5rem;
-        font-size: 0.85rem;
+        font-size: 0.75rem;
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+
         color: var(--secondary);
       }
       .pilot-note {
         grid-column: 1 / -1;
         margin: 0;
-        font-size: 0.85rem;
+        font-size: 0.75rem;
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+
         color: var(--muted);
       }
       .station .category-title {
         margin-top: 3rem;
-        font-size: 1rem;
-        color: var(--secondary);
+        padding-top: 0.5rem;
+        border-top: 1px dashed var(--line);
+        font-size: 0.8rem;
+        font-family: var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .prompt-title {
         margin: 1rem 0 0.75rem;
@@ -71,7 +95,8 @@
         display: flex;
         flex-direction: column;
         gap: 0.2rem;
-        font-size: 0.85rem;
+        font: 0.75rem/1.5 var(--mono);
+        color: var(--secondary);
       }
       .work-card .work-image {
         width: 100%;
@@ -81,8 +106,8 @@
         opacity: 0.35;
       }
       .work-title {
-        font-size: 1.05rem;
-        font-weight: 500;
+        font: 500 1.05rem var(--sans);
+        color: var(--ink);
       }
       .work-rank {
         font-weight: 700;
@@ -98,8 +123,9 @@
         left: 0;
         margin: 0;
         padding: 0.5rem 1rem;
-        background: #000;
-        color: #fff;
+        font-family: var(--mono);
+        background: var(--ink);
+        color: var(--panel);
       }
     </style>
   </head>
@@ -247,7 +273,7 @@
       }
 
       function showCounts(parent, counts) {
-        const preference = appendElement(parent, "section");
+        const preference = appendElement(parent, "section", "", "bracket");
         appendElement(preference, "h2", getLabel("preference"));
         if (counts.voteCount === 0) {
           appendElement(preference, "p", getLabel("noVotes"), "number-note");
@@ -259,7 +285,7 @@
         }
         appendElement(preference, "p", getLabel("votes", { n: counts.voteCount }), "number-note");
 
-        const guess = appendElement(parent, "section");
+        const guess = appendElement(parent, "section", "", "bracket");
         appendElement(guess, "h2", getLabel("guess"));
         const guessRow = appendElement(guess, "div", "", "number-row");
         appendNumber(
