@@ -7,14 +7,11 @@
     <link rel="stylesheet" href="style.css" />
     <style>
       :root {
-        font-family: "Space Grotesk", system-ui, sans-serif;
+        font-family: var(--sans);
         font-size: 14px;
         line-height: 1.6;
-        /* One grey ramp: primary ink, secondary, muted. */
-        --secondary: #555;
-        --muted: #8a8a8a;
-        color: #000;
-        background: #f8f8f8;
+        color: var(--ink);
+        background: var(--ground);
       }
       /* The page fills the window; the three panels take the height that is left. */
       body {
@@ -26,8 +23,9 @@
         flex-direction: column;
       }
       h1 {
-        font-size: 20px;
-        font-weight: 500;
+        font: 500 13px var(--mono);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
         margin: 0 16px 0 0;
       }
       h2 {
@@ -36,7 +34,7 @@
         margin: 0 0 8px;
       }
       fieldset {
-        border: 1px solid #000;
+        border: 1px solid var(--line);
         margin: 0 0 16px;
         padding: 12px;
       }
@@ -49,11 +47,12 @@
       textarea,
       button {
         font: inherit;
+        color: inherit;
       }
       /* Config, JSON and raw model answers keep aligned characters. */
       textarea,
       .raw {
-        font-family: ui-monospace, Menlo, monospace;
+        font-family: var(--mono);
       }
       /* Keep the form from pushing the page sideways on a narrow window. */
       fieldset {
@@ -63,32 +62,44 @@
       select,
       textarea {
         max-width: 100%;
-        border: 1px solid #000;
+        border: 1px solid var(--line);
         border-radius: 0;
-        background: #fff;
+        background: var(--panel);
       }
-      button {
-        border: 1px solid #000;
+      button,
+      .label-button {
+        font: 400 12px var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        border: 1px solid var(--ink);
         border-radius: 0;
-        background: #fff;
-        padding: 2px 8px;
+        background: var(--panel);
+        padding: 3px 8px;
         white-space: nowrap;
         cursor: pointer;
       }
-      button::before {
+      button::before,
+      .label-button::before {
         content: "[ ";
       }
-      button::after {
+      button::after,
+      .label-button::after {
         content: " ]";
+      }
+      button:not(:disabled):hover,
+      .label-button:hover {
+        color: var(--accent);
+        border-color: var(--accent);
       }
       button:disabled {
         color: var(--muted);
+        border-color: var(--line);
         cursor: default;
       }
       /* Run is the one primary action: ink filled, inverted. */
       #runButton:not(:disabled) {
-        background: #000;
-        color: #fff;
+        background: var(--ink);
+        color: var(--panel);
       }
       .control-bar {
         display: flex;
@@ -99,23 +110,18 @@
       .control-bar label {
         margin: 0;
       }
+      .settings summary {
+        font: 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 8px;
+        cursor: pointer;
+      }
       .settings fieldset {
         margin: 8px 0 0;
       }
       /* Native file and checkbox controls become bracket buttons; the input
          stays focusable for the keyboard. */
-      .label-button {
-        border: 1px solid #000;
-        padding: 2px 8px;
-        white-space: nowrap;
-        cursor: pointer;
-      }
-      .label-button::before {
-        content: "[ ";
-      }
-      .label-button::after {
-        content: " ]";
-      }
       .label-button input {
         position: absolute;
         width: 1px;
@@ -123,13 +129,13 @@
         opacity: 0;
       }
       .label-button:has(input:focus-visible) {
-        outline: 2px solid #000;
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
       /* A checked toggle is filled like the primary action. */
       .label-button:has(input:checked) {
-        background: #000;
-        color: #fff;
+        background: var(--ink);
+        color: var(--panel);
       }
       .note {
         margin: 0;
@@ -138,8 +144,13 @@
       .run-strip {
         margin: 12px 0;
         padding: 8px 12px;
-        border: 1px solid #000;
-        background: #fff;
+        font: 12.5px/1.5 var(--mono);
+        border: 1px solid var(--ink);
+        background: var(--panel);
+      }
+      .run-strip::before {
+        content: "> ";
+        color: var(--live);
       }
       .panels {
         flex: 1;
@@ -151,21 +162,24 @@
         display: flex;
         flex-direction: column;
         min-height: 0;
-        border: 1px solid #000;
-        background: #fff;
+        border: 1px solid var(--line);
+        background: var(--panel);
       }
       .panel-header {
         display: flex;
         justify-content: space-between;
         margin: 0;
-        padding: 8px 12px;
-        border-bottom: 1px solid #000;
+        padding: 6px 12px;
+        font: 500 12px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--line);
       }
       /* Thinking: the agent's turn, from its model call until it speaks;
          then speaking while its line is said. */
       .panel:is(.is-thinking, .is-speaking) .panel-header {
-        background: #000;
-        color: #fff;
+        background: var(--ink);
+        color: var(--panel);
       }
       .panel.is-speaking .panel-header::after {
         content: "speaking";
@@ -194,7 +208,7 @@
       .say-line {
         margin: 0;
         padding: 12px;
-        border-bottom: 1px solid #000;
+        border-bottom: 1px solid var(--line);
         font-size: 20px;
       }
       .say-line:empty {
@@ -213,17 +227,21 @@
       }
       .panel-history:not(:empty) {
         margin-top: 12px;
-        border-top: 1px solid #000;
+        border-top: 1px dashed var(--line);
       }
       .panel-history > * {
         padding-top: 12px;
       }
       .panel-history > * + * {
         margin-top: 12px;
-        border-top: 1px solid rgb(0 0 0 / 0.1);
+        border-top: 1px solid var(--faint);
       }
       .record h3:first-child {
         margin-top: 0;
+      }
+      .thoughts {
+        font-family: var(--mono);
+        font-size: 12.5px;
       }
       .critique {
         cursor: pointer;
@@ -233,7 +251,7 @@
         touch-action: none;
       }
       .divider:hover {
-        background: rgb(0 0 0 / 0.1);
+        background: var(--faint);
       }
       /* The newest poster stands large, but never taller than the window allows. */
       .panel-current .poster svg {
@@ -246,11 +264,11 @@
         padding: 0;
         background: none;
       }
-      .panel-current .poster > :not(svg, .title, .stance, .changes, .maker-thoughts, .warning) {
+      .panel-current .poster > :not(svg, .title, .stance, .changes, .maker-thoughts, .warning, .dither-canvas) {
         display: none;
       }
       .panel-current .poster .title {
-        color: #000;
+        color: var(--ink);
         text-align: center;
       }
       /* The Maker's changes stand under the newest work only. */
@@ -261,11 +279,6 @@
       .drafts :is(.stance, .changes, .maker-thoughts) {
         display: none;
       }
-      /* A Maker thought stands where the work will appear. */
-      .stage-work .stage-thought {
-        align-self: center;
-        width: 100%;
-      }
       textarea {
         width: 100%;
         height: 260px;
@@ -275,27 +288,34 @@
         grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
         gap: 12px;
       }
+      .concept > h2 {
+        font: 500 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
       .poster svg {
         display: block;
         margin: 0 auto;
         width: 100%;
         height: auto;
-        border: 1px solid #000;
+        outline: 1px solid var(--line);
       }
       /* One frame per attempt: image, number, title, score, critique. */
       .poster {
         display: flex;
         flex-direction: column;
         gap: 8px;
-        border: 1px solid #000;
+        border: 1px solid var(--line);
         padding: 12px;
-        background: #fff;
+        background: var(--panel);
         cursor: pointer;
       }
       .poster h2 {
         margin: 0;
-        font-size: 13px;
-        font-weight: normal;
+        font: 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .poster p {
         margin: 0;
@@ -309,39 +329,36 @@
       }
       /* The score decides the run: it is the one large figure on a poster. */
       .score {
-        font-size: 20px;
-        font-weight: 500;
+        font: 500 18px var(--mono);
+        font-variant-numeric: tabular-nums;
       }
       .chosen {
-        border-left: 4px solid #000;
+        border-left: 3px solid var(--accent);
         padding-left: 8px;
       }
       .warning {
-        color: #b00000;
+        color: var(--warning);
       }
       h3 {
         margin: 8px 0 4px;
-        font-size: 13px;
-        font-weight: 500;
+        font: 500 12px var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
       }
       p {
         margin: 0 0 8px;
         white-space: pre-wrap;
       }
-      /* The filter belongs on the root, or the page background stays white.
-         A top-layer dialog is painted outside that filter, so it gets its own. */
-      html.is-inverted,
-      html.is-inverted dialog {
-        filter: invert(1);
-      }
-      /* The work keeps its own colours: invert it back inside every inverted surface. */
-      html.is-inverted svg {
-        filter: invert(1);
-      }
       /* The viewer only needs a size; everything else stays plain. */
       dialog {
         width: min(1100px, 94vw);
         max-height: 92vh;
+        color: var(--ink);
+        background: var(--panel);
+        border: 1px solid var(--ink);
+      }
+      dialog::backdrop {
+        background: rgb(0 0 0 / 0.4);
       }
       .viewer {
         display: grid;
@@ -374,7 +391,7 @@
       .viewer-side {
         overflow: auto;
         padding: 8px;
-        border-left: 1px solid #000;
+        border-left: 1px solid var(--line);
       }
       /* Motion: one curve, two lengths. Only colour, opacity and transform move. */
       button,
@@ -433,7 +450,7 @@
         }
         .viewer-side {
           border-left: 0;
-          border-top: 1px solid #000;
+          border-top: 1px solid var(--line);
         }
       }
       /* Show view: big type for a vertical screen, sized by the stage itself. */
@@ -457,12 +474,16 @@
         display: block;
       }
       .choose h1 {
-        font-size: 28px;
+        font: 500 28px var(--sans);
+        letter-spacing: 0;
+        text-transform: none;
       }
       .choose h2 {
         margin: 24px 0 8px;
-        font-size: 16px;
-        color: var(--secondary);
+        font: 13px var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .choose-buttons {
         display: grid;
@@ -471,7 +492,9 @@
       }
       .choose-buttons button {
         padding: 16px;
-        font-size: 18px;
+        font: 500 18px var(--sans);
+        letter-spacing: 0;
+        text-transform: none;
         text-align: left;
         white-space: normal;
       }
@@ -484,25 +507,28 @@
         bottom: 0;
         margin: 16px 0 0;
         padding: 16px;
-        font-size: 20px;
-        background: #000;
-        color: #fff;
+        font: 16px var(--mono);
+        background: var(--ink);
+        color: var(--panel);
       }
       .choose-status:empty {
         display: none;
       }
       body.is-show .show {
         display: flex;
+        gap: 1px;
         height: 100vh;
+        background: var(--line);
       }
       .stage {
         flex: 1;
         min-width: 0;
         display: flex;
         flex-direction: column;
+        gap: 1.2cqh;
+        padding: 1.6cqh 2.4cqh;
         container-type: size;
-        border-right: 1px solid #000;
-        background: #fff;
+        background: var(--panel);
         opacity: 0.35;
         transition: opacity 400ms ease;
       }
@@ -518,35 +544,44 @@
         justify-content: space-between;
         gap: 1em;
         margin: 0;
-        padding: 1cqh 2cqw;
-        font-size: 2.4cqh;
-        border-bottom: 1px solid #000;
+        padding: 0.6cqh 1.2cqh;
+        font: 500 1.5cqh var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        border: 1px solid var(--ink);
         transition:
           background-color 160ms ease,
           color 160ms ease;
       }
       .stage:is(.is-thinking, .is-speaking) .stage-header {
-        background: #000;
-        color: #fff;
+        background: var(--ink);
+        color: var(--panel);
       }
-      .stage-prompt,
-      .stage-up-next,
-      .stage-label {
-        margin: 0;
-        font-size: 2cqh;
-        color: var(--secondary);
-      }
-      .stage-label {
-        padding: 1cqh 3cqw 0;
+      .stage.is-thinking .stage-timer::before {
+        content: "● ";
+        color: var(--live);
       }
       .stage-prompt-line {
         position: relative;
         display: flex;
         justify-content: space-between;
+        align-items: baseline;
         gap: 3cqw;
-        padding: 1cqh 3cqw;
+        padding-bottom: 1cqh;
+        border-bottom: 1px solid var(--line);
         overflow: hidden;
         white-space: nowrap;
+      }
+      .stage-prompt {
+        margin: 0;
+        font: 500 3.6cqh/1.1 var(--sans);
+      }
+      .stage-up-next {
+        margin: 0;
+        font: 1.4cqh var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .stage-prompt,
       .stage-up-next {
@@ -558,54 +593,79 @@
         position: absolute;
         inset: 0;
         margin: 0;
-        padding: 1cqh 3cqw;
-        font-size: 2cqh;
+        padding: 0.8cqh 1.2cqh;
+        font: 500 2.2cqh var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
         text-align: right;
-        background: #000;
-        color: #fff;
+        background: var(--ink);
+        color: var(--panel);
         visibility: hidden;
       }
+      .stage-label {
+        margin: 0;
+        font: 1.5cqh var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
       .stage-body {
+        --bracket-length: 1.6cqh;
         flex: 1;
         min-height: 0;
         display: flex;
         flex-direction: column;
         justify-content: center;
         gap: 1.5cqh;
-        padding: 2cqh 3cqw;
+        padding: 2.4cqh;
         overflow: hidden;
       }
       .stage-body p {
         margin: 0;
       }
       .stage-thought {
-        font-size: 4.2cqh;
-        line-height: 1.3;
+        font: 3.2cqh/1.35 var(--mono);
+      }
+      .stage-thought.is-key::before {
+        content: "* ";
+        color: var(--live);
+      }
+      .stage-thought.is-key:empty::before {
+        content: none;
       }
       .stage-word {
-        font-size: 7cqh;
-        line-height: 1.1;
+        font: 500 6cqh/1.1 var(--sans);
       }
       /* Says what the Ideator does with the list: presents, then chooses. */
       .stage-step {
         margin: 0 0 1cqh;
-        font-size: 2.6cqh;
-        color: var(--secondary);
+        font: 1.8cqh var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .stage-approaches {
         margin: 0;
-        padding-left: 1.4em;
-        font-size: 3.4cqh;
-        line-height: 1.5;
+        padding: 0;
+        list-style: none;
+        counter-reset: approach;
+        font: 2.6cqh/1.7 var(--mono);
       }
       .stage-approaches li {
+        counter-increment: approach;
+        border-bottom: 1px dotted var(--line);
         transition: opacity 400ms ease;
+      }
+      .stage-approaches li::before {
+        content: counter(approach, decimal-leading-zero) " ";
+        color: var(--muted);
       }
       .stage-approaches .is-dropped {
         opacity: 0.2;
       }
-      .stage-approaches .is-chosen {
-        font-weight: bold;
+      .stage-approaches .is-chosen::before {
+        content: "▶ ";
+        color: var(--accent);
       }
       .stage-work {
         min-height: 0;
@@ -613,56 +673,139 @@
         display: flex;
         justify-content: center;
       }
+      /* A Maker thought stands where the work will appear. */
+      .stage-work .stage-thought {
+        align-self: center;
+        width: 100%;
+      }
       .stage-work svg {
         height: 100%;
         width: auto;
         max-width: 100%;
-        border: 1px solid #000;
+        outline: 1px solid var(--line);
       }
       .stage-title {
         text-align: center;
-        font-size: 3cqh;
+        font: 500 3cqh var(--sans);
       }
       .stage-count {
         text-align: center;
-        font-size: 2cqh;
+        font: 1.5cqh var(--mono);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
       }
       .stage-thumbnails {
         flex: none;
         height: 16cqh;
         display: grid;
         align-content: end;
-        gap: 2px;
+        gap: 3px;
       }
       .stage-thumbnails svg {
         display: block;
         width: 100%;
         height: auto;
-        border: 1px solid #000;
+        outline: 1px solid var(--line);
+      }
+      .stage-thumbnails svg:last-child {
+        outline: 1.5px solid var(--accent);
       }
       .stage-score {
-        font-weight: 500;
-        font-size: 30cqh;
-        line-height: 1;
-        text-align: center;
-      }
-      .stage-best {
-        font-size: 4cqh;
+        font: 500 26cqh/0.9 var(--sans);
+        letter-spacing: -0.04em;
+        font-variant-numeric: tabular-nums;
         text-align: center;
       }
       .stage-subscores {
-        font-size: 3cqh;
+        font: 2.1cqh var(--mono);
         text-align: center;
+      }
+      .stage-best {
+        font: 2.1cqh var(--mono);
+        text-align: center;
+        color: var(--accent);
+      }
+      /* Instruments: the Ideator's concept clock, the Critic's trace and ledger. */
+      .stage-band {
+        flex: none;
+        height: 24cqh;
+        display: grid;
+        gap: 1.6cqh;
+        padding-top: 1.2cqh;
+        border-top: 1px dashed var(--line);
+        font-size: 1.6cqh;
+        overflow: hidden;
+      }
+      .stage-band > div {
+        display: grid;
+        grid-template-rows: auto 1fr;
+        gap: 0.6cqh;
+        min-height: 0;
+      }
+      .critic-band {
+        grid-template-columns: 1.1fr 1fr;
+      }
+      .stage-band svg {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        overflow: visible;
+      }
+      .stage-band svg text {
+        font-family: var(--mono);
+      }
+      .ledger {
+        width: 100%;
+        border-collapse: collapse;
+        font: 1.4cqh/1.5 var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .ledger th {
+        text-align: left;
+        font-weight: 400;
+        color: var(--muted);
+        border-bottom: 3px double var(--ink);
+      }
+      .ledger .is-newest td {
+        color: var(--accent);
+      }
+      .ledger tfoot td {
+        padding-top: 0.4cqh;
+        border-top: 3px double var(--ink);
+      }
+      /* After a run the Ideator stage prints the run's receipt over its whole body. */
+      .stage.has-receipt .stage-band {
+        display: none;
+      }
+      .stage.has-receipt .stage-body {
+        justify-content: flex-start;
+      }
+      .receipt-line {
+        margin: 0;
+        font: 1.75cqh/1.45 var(--mono);
+        white-space: pre;
+        overflow: hidden;
+        animation: receipt-print 1ms backwards;
+      }
+      .receipt-line.is-large {
+        font: 500 3.2cqh/1.25 var(--mono);
+        letter-spacing: 0.04em;
+        white-space: normal;
+      }
+      @keyframes receipt-print {
+        from {
+          opacity: 0;
+        }
       }
       /* Fixed height; sized for about 150 characters, a longer line scrolls. */
       .stage-subtitle {
         flex: none;
-        height: 15.6cqh;
+        height: 13cqh;
         margin: 0;
-        padding: 1.5cqh 3cqw;
-        font-size: 2.3cqh;
-        line-height: 1.4;
-        border-top: 1px solid #000;
+        padding-top: 1.2cqh;
+        font: 2.3cqh/1.4 var(--sans);
+        border-top: 1px solid var(--line);
         overflow: hidden;
       }
       .stage-subtitle span {
@@ -750,7 +893,7 @@
 
     <main class="panels" id="panelsElement">
       <section class="panel" id="ideatorPanel">
-        <h2 class="panel-header">Ideator</h2>
+        <h2 class="panel-header">Fig. 01 / Ideator</h2>
         <p class="say-line"></p>
         <div class="panel-body">
           <p class="empty-note">Finds approaches to the prompt and chooses one.</p>
@@ -760,7 +903,7 @@
       </section>
       <div class="divider" role="separator" aria-label="Resize Ideator and Maker"></div>
       <section class="panel" id="makerPanel">
-        <h2 class="panel-header">Maker</h2>
+        <h2 class="panel-header">Fig. 02 / Maker</h2>
         <p class="say-line"></p>
         <div class="panel-body">
           <p class="empty-note">Turns the approach into a composition.</p>
@@ -770,7 +913,7 @@
       </section>
       <div class="divider" role="separator" aria-label="Resize Maker and Critic"></div>
       <section class="panel" id="criticPanel">
-        <h2 class="panel-header">Critic</h2>
+        <h2 class="panel-header">Fig. 03 / Critic</h2>
         <p class="say-line"></p>
         <div class="panel-body">
           <p class="empty-note">Sees only the image and the prompt. The agents speak to each other for the audience; the Critic never receives these lines.</p>
@@ -784,26 +927,32 @@
     <main class="show" id="showElement">
       <section class="stage" id="ideatorStage">
         <h2 class="stage-header">
-          <span>Ideator</span><span class="stage-timer"></span>
+          <span>Fig. 01 / Ideator</span><span class="stage-timer"></span>
         </h2>
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
           <p class="stage-arrival"></p>
         </div>
-        <div class="stage-body"></div>
+        <div class="stage-body bracket"></div>
+        <div class="stage-band">
+          <div>
+            <p class="fig-label"><span>Fig. 04 / Concepts</span><span id="clockCountText"></span></p>
+            <svg id="clockSvg" viewBox="-112 -102 224 204" aria-hidden="true"></svg>
+          </div>
+        </div>
         <p class="stage-subtitle"></p>
       </section>
       <section class="stage" id="makerStage">
         <h2 class="stage-header">
-          <span>Maker</span><span class="stage-timer"></span>
+          <span>Fig. 02 / Maker</span><span class="stage-timer"></span>
         </h2>
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
           <p class="stage-arrival"></p>
         </div>
-        <div class="stage-body">
+        <div class="stage-body bracket">
           <p class="stage-label" id="makerLabelText"></p>
           <div class="stage-work" id="makerWorkArea"></div>
           <p class="stage-title" id="makerTitleText"></p>
@@ -814,19 +963,29 @@
       </section>
       <section class="stage" id="criticStage">
         <h2 class="stage-header">
-          <span>Critic</span><span class="stage-timer"></span>
+          <span>Fig. 03 / Critic</span><span class="stage-timer"></span>
         </h2>
         <div class="stage-prompt-line">
           <p class="stage-prompt"></p>
           <p class="stage-up-next"></p>
           <p class="stage-arrival"></p>
         </div>
-        <div class="stage-body">
-          <p class="stage-thought" id="criticThoughtText"></p>
+        <div class="stage-body bracket">
+          <p class="stage-thought is-key" id="criticThoughtText"></p>
           <p class="stage-score" id="scoreText"></p>
           <p class="stage-subscores" id="subscoresText"></p>
           <p class="stage-best" id="bestText"></p>
           <p class="stage-label" id="criticLabelText"></p>
+        </div>
+        <div class="stage-band critic-band">
+          <div>
+            <p class="fig-label"><span>Fig. 05 / Trace</span><span id="traceThresholdText"></span></p>
+            <svg id="traceSvg" viewBox="0 0 200 110" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+          <div>
+            <p class="fig-label"><span>Fig. 06 / Ledger</span></p>
+            <table class="ledger" id="ledgerTable"></table>
+          </div>
         </div>
         <p class="stage-subtitle"></p>
       </section>
@@ -910,6 +1069,12 @@
       const FINAL_SECONDS = 60;
       // Show view, not saved with a run: the thumbnail field never has fewer columns.
       const THUMBNAIL_MIN_COLUMNS = 12;
+      // The instruments: dial and trace keep room for this many attempts before they grow.
+      const CLOCK_MIN_SLOTS = 20;
+      const TRACE_MIN_SLOTS = 16;
+      const LEDGER_ROWS = 6;
+      const RECEIPT_WIDTH = 36;
+      const RECEIPT_LINE_MS = 110;
       // Key thoughts are voiced quieter and faster than a spoken line.
       const THOUGHT_VOICE = { rate: 1.1, volume: 0.6 };
       // Replay, not saved with a run: how long each model call seems to think.
@@ -935,6 +1100,14 @@
           bestOf: "stopped: best of {n} attempts",
           choose: "Choose what the machine works on next",
           notSent: "Not sent. Please try again.",
+          attempts: "attempts",
+          ledger: ["No.", "Time", "Score", "Level"],
+          levels: { refine: "refine", bold: "bold", radical: "radical" },
+          concepts: "concepts",
+          rescues: "rescues",
+          receipt: "Receipt",
+          machineLoop: "VORKURS / machine loop",
+          duration: "Duration",
           categories: {},
         },
         de: {
@@ -954,6 +1127,14 @@
           bestOf: "gestoppt: bester von {n} Versuchen",
           choose: "Wähle, woran die Maschine als Nächstes arbeitet",
           notSent: "Nicht gesendet. Bitte noch einmal versuchen.",
+          attempts: "Versuche",
+          ledger: ["Nr.", "Zeit", "Wert", "Stufe"],
+          levels: { refine: "verfeinern", bold: "kühn", radical: "radikal" },
+          concepts: "Konzepte",
+          rescues: "Rettungen",
+          receipt: "Beleg",
+          machineLoop: "VORKURS / Maschinenschleife",
+          duration: "Dauer",
           categories: CATEGORY_NAMES_DE,
         },
       };
@@ -1088,6 +1269,11 @@
       const criticThoughtText = document.querySelector("#criticThoughtText");
       const subscoresText = document.querySelector("#subscoresText");
       const criticLabelText = document.querySelector("#criticLabelText");
+      const clockSvg = document.querySelector("#clockSvg");
+      const clockCountText = document.querySelector("#clockCountText");
+      const traceSvg = document.querySelector("#traceSvg");
+      const traceThresholdText = document.querySelector("#traceThresholdText");
+      const ledgerTable = document.querySelector("#ledgerTable");
       const showChannel = new BroadcastChannel("vorkurs-show");
       const chooseHeading = document.querySelector("#chooseHeading");
       const chooseArea = document.querySelector("#chooseArea");
@@ -2406,6 +2592,11 @@
           subtitles: { ideator: "", maker: "", critic: "" },
           ideator: { thought: "", approachNames: [], chosenIndex: -1, word: "", approachName: "" },
           maker: { shapes: null, title: "", attempt: 0, label: "", thought: "", thumbnails: [] },
+          // One entry per attempt for the instruments: concept, score (null if failed), level, seconds.
+          attempts: [],
+          conceptNames: [],
+          // Set when the run ends; the Ideator stage prints it.
+          receipt: null,
           critic: {
             score: null,
             compositionScore: null,
@@ -2555,9 +2746,10 @@
           playArrival(`${showLabels.upNext}: ${state.upNext}`);
         }
         lastArrivalAt = state.upNextAt;
-        renderIdeatorStage(state.ideator);
+        renderIdeatorStage(state);
         renderMakerStage(state);
         renderCriticStage(state.critic);
+        renderInstruments(state);
         renderShowTimers(state);
       }
 
@@ -2614,9 +2806,25 @@
         }
       }
 
-      function renderIdeatorStage(ideator) {
-        const { bodyArea } = stages.ideator;
+      // Rebuilt only when its content changes, so a typed thought or a printing
+      // receipt is not restarted by every state message.
+      function renderIdeatorStage(state) {
+        const { stageElement, bodyArea } = stages.ideator;
+        const receipt = state.runFinishedAt ? state.receipt : null;
+        const key = JSON.stringify([state.ideator, receipt, state.language]);
+        if (bodyArea.dataset.key === key) return;
+        bodyArea.dataset.key = key;
         bodyArea.replaceChildren();
+        stageElement.classList.toggle("has-receipt", Boolean(receipt));
+        if (receipt) {
+          buildReceiptLines(receipt, showLabels).forEach((line, index) => {
+            const lineElement = appendElement(bodyArea, "p", line.text, "receipt-line");
+            lineElement.classList.toggle("is-large", Boolean(line.isLarge));
+            lineElement.style.animationDelay = `${index * RECEIPT_LINE_MS}ms`;
+          });
+          return;
+        }
+        const { ideator } = state;
         if (ideator.word) appendElement(bodyArea, "p", ideator.word, "stage-word");
         if (ideator.approachName) appendElement(bodyArea, "p", ideator.approachName, "stage-thought");
         if (ideator.approachNames.length > 0) {
@@ -2635,7 +2843,7 @@
             appendElement(list, "li", name, className);
           });
         } else if (ideator.thought) {
-          appendElement(bodyArea, "p", ideator.thought, "stage-thought");
+          typeText(appendElement(bodyArea, "p", "", "stage-thought is-key"), ideator.thought);
         }
       }
 
@@ -2647,8 +2855,13 @@
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
           makerWorkArea.replaceChildren();
-          if (maker.thought) appendElement(makerWorkArea, "p", maker.thought, "stage-thought");
-          else if (maker.shapes) makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
+          if (maker.thought) {
+            typeText(appendElement(makerWorkArea, "p", "", "stage-thought is-key"), maker.thought);
+          } else if (maker.shapes) {
+            makerWorkArea.insertAdjacentHTML("beforeend", renderSvg(maker.shapes));
+            // The final stands as it is; a new attempt resolves from dots.
+            if (!maker.label) ditherIn(makerWorkArea.lastElementChild);
+          }
         }
         const thumbnailKey = `${state.runStartedAt}/${maker.thumbnails.length}/${thumbnailArea.clientWidth}`;
         if (thumbnailArea.dataset.key !== thumbnailKey) {
@@ -2666,7 +2879,11 @@
 
       function renderCriticStage(critic) {
         // A thought stands where the score will appear, until the score replaces it.
-        criticThoughtText.textContent = critic.thought;
+        if (criticThoughtText.dataset.text !== critic.thought) {
+          criticThoughtText.dataset.text = critic.thought;
+          if (critic.thought) typeText(criticThoughtText, critic.thought);
+          else criticThoughtText.replaceChildren();
+        }
         const isScoreShown = !critic.thought && Number.isFinite(critic.score);
         scoreText.textContent = isScoreShown ? String(critic.score) : "";
         subscoresText.textContent =
@@ -2675,6 +2892,249 @@
             : "";
         bestText.textContent = Number.isFinite(critic.bestScore) ? `${showLabels.best} ${critic.bestScore}` : "";
         criticLabelText.textContent = critic.label;
+      }
+
+      // ---------- Instruments ----------
+
+      function renderInstruments(state) {
+        const key = JSON.stringify([state.attempts, state.conceptNames, state.language]);
+        if (clockSvg.dataset.key === key) return;
+        clockSvg.dataset.key = key;
+        clockCountText.textContent = state.attempts.length
+          ? `${state.attempts.length} ${showLabels.attempts}`
+          : "";
+        renderConceptClock(clockSvg, state.attempts, state.conceptNames);
+        renderScoreTrace(traceSvg, state.attempts);
+        const best = getBestScore(state.attempts);
+        traceThresholdText.textContent = `┄ ${SCORE_THRESHOLD}${best === null ? "" : ` · ${showLabels.best} ${best}`}`;
+        renderLedger(ledgerTable, state.attempts);
+      }
+
+      function getBestScore(attempts) {
+        const scores = attempts.map((attempt) => attempt.score).filter(Number.isFinite);
+        return scores.length ? Math.max(...scores) : null;
+      }
+
+      // Colours go in as style, so they follow the light and dark tokens.
+      function appendSvgElement(parent, tagName, attributes, text) {
+        const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+        for (const [name, value] of Object.entries(attributes)) {
+          if (["fill", "stroke"].includes(name)) element.style[name] = value;
+          else element.setAttribute(name, value);
+        }
+        if (text !== undefined) element.textContent = text;
+        parent.append(element);
+        return element;
+      }
+
+      // Degrees clockwise from twelve o'clock, as on a dial.
+      function getPolarPoint(radius, degrees) {
+        const radians = ((degrees - 90) * Math.PI) / 180;
+        return [radius * Math.cos(radians), radius * Math.sin(radians)];
+      }
+
+      function getArcPath(radius, fromDegrees, toDegrees) {
+        const [x0, y0] = getPolarPoint(radius, fromDegrees);
+        const [x1, y1] = getPolarPoint(radius, toDegrees);
+        const isLarge = toDegrees - fromDegrees > 180 ? 1 : 0;
+        return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${radius} ${radius} 0 ${isLarge} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+      }
+
+      // The dial has room for at least CLOCK_MIN_SLOTS attempts and grows past that.
+      function getClockSlotCount(attemptCount) {
+        return Math.max(CLOCK_MIN_SLOTS, attemptCount + 1);
+      }
+
+      // One ring per concept, inside out; one arc per attempt, thicker and darker
+      // for a higher score. The newest concept is cyan; the hand points at the newest attempt.
+      function renderConceptClock(svg, attempts, conceptNames) {
+        svg.replaceChildren();
+        const slotCount = getClockSlotCount(attempts.length);
+        const step = 360 / slotCount;
+        const conceptCount = Math.max(1, conceptNames.length, ...attempts.map((attempt) => attempt.conceptNumber));
+        const ringGap = Math.min(14, 54 / conceptCount);
+        const getRadius = (conceptNumber) => 34 + conceptNumber * ringGap;
+        appendSvgElement(svg, "circle", { r: 92, fill: "none", stroke: "var(--line)", "stroke-width": 0.6 });
+        for (let index = 0; index < slotCount; index += 1) {
+          const [x0, y0] = getPolarPoint(92, index * step);
+          const [x1, y1] = getPolarPoint(index % 5 === 0 ? 85 : 89, index * step);
+          appendSvgElement(svg, "line", { x1: x0, y1: y0, x2: x1, y2: y1, stroke: "var(--line)", "stroke-width": 0.8 });
+          if (index % 5 === 0) {
+            const [x, y] = getPolarPoint(99, index * step + step / 2);
+            appendSvgElement(svg, "text", { x, y: y + 2.5, "text-anchor": "middle", "font-size": 6.5, fill: "var(--muted)" }, index + 1);
+          }
+        }
+        for (let conceptNumber = 1; conceptNumber <= conceptCount; conceptNumber += 1) {
+          appendSvgElement(svg, "circle", { r: getRadius(conceptNumber), fill: "none", stroke: "var(--faint)", "stroke-width": 0.5, "stroke-dasharray": "1 2" });
+        }
+        attempts.forEach((attempt, index) => {
+          const score = attempt.score ?? 0;
+          appendSvgElement(svg, "path", {
+            d: getArcPath(getRadius(attempt.conceptNumber), index * step + 1, (index + 1) * step - 1),
+            fill: "none",
+            stroke: attempt.conceptNumber === conceptCount ? "var(--live)" : "var(--ink)",
+            "stroke-opacity": attempt.score === null ? 0.15 : 0.25 + (score / 100) * 0.75,
+            "stroke-width": Math.min(ringGap - 2, 2 + (score / 100) * 7),
+          });
+        });
+        if (attempts.length) {
+          const [x, y] = getPolarPoint(97, (attempts.length - 0.5) * step);
+          appendSvgElement(svg, "line", { x1: 0, y1: 0, x2: x, y2: y, stroke: "var(--ink)", "stroke-width": 0.9 });
+        }
+        appendSvgElement(svg, "circle", { r: 26, fill: "var(--panel)", stroke: "var(--line)", "stroke-width": 0.6 });
+        const current = conceptNames.length || (attempts.length ? conceptCount : 0);
+        if (current) {
+          appendSvgElement(svg, "text", { y: 12, "text-anchor": "middle", "font-size": 24, "font-family": "Space Grotesk", fill: "var(--ink)" }, current);
+        }
+        // Only the newest names fit; the rings still show every concept.
+        conceptNames.slice(-4).forEach((name, index, shown) => {
+          const conceptNumber = conceptNames.length - shown.length + index + 1;
+          const y = -94 + index * 9;
+          const isNewest = conceptNumber === conceptNames.length;
+          appendSvgElement(svg, "rect", { x: -110, y: y - 4.5, width: 5, height: 5, fill: isNewest ? "var(--live)" : "var(--ink)" });
+          const label = `${String(conceptNumber).padStart(2, "0")} ${name}`;
+          appendSvgElement(svg, "text", { x: -102, y, "font-size": 6, fill: "var(--ink)" }, label.length > 24 ? `${label.slice(0, 23)}…` : label);
+        });
+      }
+
+      // Bars per attempt against the threshold; the best bar blue, the newest cyan.
+      // Stretched to the band, so the labels live in HTML above it.
+      function renderScoreTrace(svg, attempts) {
+        svg.replaceChildren();
+        const slotCount = Math.max(TRACE_MIN_SLOTS, attempts.length);
+        const width = 200 / slotCount;
+        const toY = (score) => 105 - score;
+        const best = getBestScore(attempts);
+        const bestIndex = attempts.findIndex((attempt) => attempt.score === best);
+        attempts.forEach((attempt, index) => {
+          if (index > 0 && attempt.conceptNumber !== attempts[index - 1].conceptNumber) {
+            appendSvgElement(svg, "line", { x1: index * width, x2: index * width, y1: 0, y2: 110, stroke: "var(--muted)", "stroke-width": 1, "stroke-dasharray": "2 3", "vector-effect": "non-scaling-stroke" });
+          }
+          if (attempt.score === null) {
+            appendSvgElement(svg, "rect", { x: index * width + width * 0.15, y: 103, width: width * 0.7, height: 2, fill: "var(--muted)" });
+            return;
+          }
+          const isNewest = index === attempts.length - 1;
+          appendSvgElement(svg, "rect", {
+            x: index * width + width * 0.15,
+            y: toY(attempt.score),
+            width: width * 0.7,
+            height: attempt.score,
+            fill: index === bestIndex ? "var(--accent)" : isNewest ? "var(--live)" : "var(--ink)",
+          });
+        });
+        appendSvgElement(svg, "line", { x1: 0, x2: 200, y1: toY(SCORE_THRESHOLD), y2: toY(SCORE_THRESHOLD), stroke: "var(--accent)", "stroke-width": 1, "stroke-dasharray": "4 3", "vector-effect": "non-scaling-stroke" });
+      }
+
+      // The newest attempts on top, older rows fading out.
+      function renderLedger(table, attempts) {
+        table.replaceChildren();
+        if (!attempts.length) return;
+        const headRow = table.createTHead().insertRow();
+        for (const label of showLabels.ledger) appendElement(headRow, "th", label);
+        const body = table.createTBody();
+        attempts.slice(-LEDGER_ROWS).reverse().forEach((attempt, age) => {
+          const row = body.insertRow();
+          row.style.opacity = Math.max(0.3, 1 - age * 0.14);
+          if (age === 0) row.className = "is-newest";
+          [
+            String(attempt.attempt).padStart(4, "0"),
+            formatClock(attempt.seconds * 1000),
+            attempt.score ?? "—",
+            showLabels.levels[attempt.level] ?? "—",
+          ].forEach((value) => {
+            row.insertCell().textContent = value;
+          });
+        });
+        const conceptCount = new Set(attempts.map((attempt) => attempt.conceptNumber)).size;
+        const footCell = table.createTFoot().insertRow().insertCell();
+        footCell.colSpan = 4;
+        footCell.textContent = `${conceptCount} ${showLabels.concepts} · ${showLabels.best} ${getBestScore(attempts) ?? "—"}`;
+      }
+
+      // ---------- Receipt ----------
+
+      // What the receipt needs, in plain data, so the show windows can print it in their language.
+      function describeReceipt(run) {
+        const concepts = getRunConcepts(run);
+        return {
+          prompt: getPromptLabel(run.prompt[run.language ?? "en"]),
+          startedAt: run.startedAt,
+          durationMs: Date.parse(run.finishedAt ?? run.startedAt) - Date.parse(run.startedAt),
+          concepts: concepts.map((concept) => ({
+            name: concept.approach.name,
+            bestScore: concept.bestScore ?? null,
+            attemptCount: run.drafts.filter((draft) => draft.conceptNumber === concept.number).length,
+          })),
+          attemptCount: run.drafts.length,
+          rescueCount: (run.rescues ?? []).length,
+          final: run.final
+            ? { attempt: run.final.attempt, title: run.final.title, score: run.final.promptScore }
+            : null,
+          isReached: run.drafts.some((draft) => draft.critique?.promptScore >= SCORE_THRESHOLD),
+          models: Object.fromEntries(
+            Object.entries(run.agentConfig ?? {}).map(([agentName, config]) => [agentName, config.model]),
+          ),
+        };
+      }
+
+      // Left text, a dot leader, right text: always exactly width characters.
+      function fillReceiptLine(left, right, width = RECEIPT_WIDTH) {
+        // At least one dot stays between the two sides.
+        const room = width - right.length - 3;
+        const shown = left.length > room ? `${left.slice(0, room - 1)}…` : left;
+        return `${shown} ${".".repeat(width - shown.length - right.length - 2)} ${right}`;
+      }
+
+      function buildReceiptLines(receipt, labels, width = RECEIPT_WIDTH) {
+        const rule = { text: "-".repeat(width) };
+        const date = new Date(receipt.startedAt);
+        const stamp = Number.isNaN(date.getTime())
+          ? ""
+          : `${date.toLocaleDateString("de-DE")} ${date.toTimeString().slice(0, 5)}`;
+        const upper = (text) => String(text).toUpperCase();
+        const lines = [
+          { text: `${upper(labels.receipt)}${" ".repeat(Math.max(1, width - labels.receipt.length - stamp.length))}${stamp}` },
+          { text: upper(receipt.prompt), isLarge: true },
+          { text: upper(labels.machineLoop) },
+          rule,
+          ...receipt.concepts.map((concept, index) => ({
+            text: fillReceiptLine(
+              `${String(index + 1).padStart(2, "0")} ${upper(concept.name)}`,
+              `${concept.bestScore ?? "—"} x${concept.attemptCount}`,
+              width,
+            ),
+          })),
+          rule,
+          { text: fillReceiptLine(upper(labels.attempts), String(receipt.attemptCount), width) },
+          { text: fillReceiptLine(upper(labels.rescues), String(receipt.rescueCount), width) },
+          { text: fillReceiptLine(upper(labels.duration), formatClock(receipt.durationMs), width) },
+          {
+            text: fillReceiptLine(
+              upper(labels.final),
+              receipt.final ? `${receipt.final.score}/${SCORE_THRESHOLD}` : "—",
+              width,
+            ),
+          },
+          rule,
+          ...Object.entries(receipt.models).map(([agentName, model]) => ({
+            text: `${upper(agentName).padEnd(9)}${model}`.slice(0, width),
+          })),
+          rule,
+        ];
+        if (receipt.final) {
+          lines.push(
+            { text: `“${upper(receipt.final.title)}”`, isLarge: true },
+            {
+              text: upper(
+                receipt.isReached
+                  ? `${labels.reached} · ${labels.attempt} ${receipt.final.attempt}`
+                  : labels.bestOf.replace("{n}", receipt.attemptCount),
+              ),
+            },
+          );
+        }
+        return lines;
       }
 
       // Timers run in each show window, so the studio need not send every second.
@@ -2692,8 +3152,17 @@
           : "";
       }
 
+      // Each show window keeps its own mode, black unless set otherwise; I switches it.
+      function getShowThemeKey() {
+        return `vorkurs.showInverted${location.hash || "#studio"}`;
+      }
+
       function setShowMode(isShow, agentName) {
         document.body.classList.toggle("is-show", isShow);
+        document.documentElement.classList.toggle(
+          "is-inverted",
+          isShow && localStorage.getItem(getShowThemeKey()) !== "false",
+        );
         for (const name of AGENT_NAMES) stages[name].stageElement.hidden = Boolean(agentName) && name !== agentName;
         if (isShow) renderShow(showState);
       }
@@ -2781,7 +3250,8 @@
       }
 
       // The newest poster stands large on top; older ones go to their concept.
-      function showMakerDraft(draft) {
+      // isDithered: a live or replayed attempt resolves from dots; a loaded run just stands.
+      function showMakerDraft(draft, isDithered = true) {
         archiveMakerCurrent();
         const isVisible = draft.isReadable && !draft.isEmpty;
         // Queued, so the work replaces the Maker's last thought on stage, not before it.
@@ -2790,12 +3260,27 @@
           state.maker.label = "";
           state.maker.thought = "";
           state.presenting = "maker";
-          if (!isVisible) return;
+          if (!isVisible) {
+            state.attempts.push(describeShowAttempt(state, draft));
+            return;
+          }
           state.maker.shapes = draft.shapes;
           state.maker.title = draft.title;
           state.maker.thumbnails.push(draft.shapes);
         }));
-        return showDraft(panels.maker.currentArea, draft);
+        const poster = showDraft(panels.maker.currentArea, draft);
+        if (isVisible && isDithered) ditherIn(poster.querySelector("svg"));
+        return poster;
+      }
+
+      function describeShowAttempt(state, draft) {
+        return {
+          attempt: draft.attempt,
+          conceptNumber: draft.conceptNumber,
+          score: Number.isFinite(draft.critique?.promptScore) ? draft.critique.promptScore : null,
+          level: draft.level ?? "",
+          seconds: Math.max(0, Math.round((Date.now() - Date.parse(state.runStartedAt)) / 1000)),
+        };
       }
 
       function archiveMakerCurrent() {
@@ -2824,6 +3309,10 @@
           state.critic.feelScore = critique.feelScore;
           state.critic.thought = "";
           state.presenting = "critic";
+          state.attempts.push(describeShowAttempt(state, draft));
+          state.conceptNames = currentRun
+            ? getRunConcepts(currentRun).map((concept) => concept.approach.name)
+            : [];
           if (Number.isFinite(critique.promptScore)) {
             state.critic.bestScore = Math.max(state.critic.bestScore ?? -Infinity, critique.promptScore);
           }
@@ -2992,6 +3481,7 @@
             : showLabels.bestOf.replace("{n}", run.drafts.length);
           state.maker.label = final ? `${showLabels.final} · ${selection}` : "";
           state.critic.label = final ? `${showLabels.final} · ${showLabels.attempt} ${final.attempt}` : "";
+          state.receipt = describeReceipt(run);
           if (!final) return;
           state.maker.shapes = final.shapes;
           state.maker.title = final.title;
@@ -3026,7 +3516,7 @@
           }
           showConcept(concept);
           for (const draft of run.drafts.filter((known) => known.conceptNumber === concept.number)) {
-            showMakerDraft(draft);
+            showMakerDraft(draft, false);
             if (draft.critique) showCritique(draft);
           }
         }
@@ -3478,6 +3968,35 @@
         check(formatDuration(45000) === "45 s" && formatDuration(8040000) === "2 h 14 min", "run duration");
         check(getThumbnailColumns(5, 1200, 300) === 12, "few thumbnails keep the minimum columns");
         check(getThumbnailColumns(200, 1200, 300) === 34, "many thumbnails fit the area");
+        check(isDitherDot(0, 1, 2) && !isDitherDot(1, 1, 2), "dither: black is a dot, white is none");
+        const greyDots = [0, 1, 2, 3].flatMap((x) => [0, 1, 2, 3].map((y) => isDitherDot(0.5, x, y)));
+        check(greyDots.filter(Boolean).length === 8, "dither: mid grey covers half the cells");
+        const [dialX, dialY] = getPolarPoint(10, 90);
+        check(Math.abs(dialX - 10) < 1e-9 && Math.abs(dialY) < 1e-9, "dial: 90 degrees is three o'clock");
+        check(getArcPath(10, 0, 270).includes(" 0 1 1 "), "dial: an arc over 180 degrees takes the long way");
+        check(getClockSlotCount(3) === CLOCK_MIN_SLOTS && getClockSlotCount(40) === 41, "dial grows past its slots");
+        check(fillReceiptLine("ATTEMPTS", "18").length === RECEIPT_WIDTH, "receipt line fills its width");
+        const longLine = fillReceiptLine("01 A VERY LONG APPROACH NAME THAT DOES NOT FIT", "96 x7");
+        check(longLine.length === RECEIPT_WIDTH && longLine.includes("…"), "receipt shortens a long name");
+        const receiptLines = buildReceiptLines(
+          {
+            prompt: "Loneliness",
+            startedAt: "2026-12-08T10:00:00Z",
+            durationMs: 1571000,
+            concepts: [{ name: "Edge", bestScore: 96, attemptCount: 7 }],
+            attemptCount: 7,
+            rescueCount: 1,
+            final: { attempt: 7, title: "Edge of the void", score: 96 },
+            isReached: true,
+            models: { maker: "qwen3-vl:8b-instruct" },
+          },
+          SHOW_LABELS.en,
+        );
+        check(
+          receiptLines.every((line) => line.isLarge || line.text.length <= RECEIPT_WIDTH) &&
+            receiptLines.some((line) => line.text === fillReceiptLine("DURATION", "26:11")),
+          "receipt lines fit and say the duration",
+        );
         check(
           findPresetId(DEFAULT_AGENT_CONFIG.maker, "maker") === "local" &&
             findPresetId(getPresetConfig("claude-opus-5-5", "critic"), "critic") ===
@@ -3871,6 +4390,11 @@
         setInterval(() => {
           if (document.body.classList.contains("is-show")) renderShowTimers(showState);
         }, 1000);
+        document.addEventListener("keydown", (event) => {
+          if (event.key !== "i" || !document.body.classList.contains("is-show")) return;
+          const isInverted = document.documentElement.classList.toggle("is-inverted");
+          localStorage.setItem(getShowThemeKey(), String(isInverted));
+        });
 
         if (location.hash === "#selfcheck") {
           try {
