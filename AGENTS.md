@@ -53,6 +53,7 @@ wins over the default: use "Reset config" to get the default back.
 | `agents/maker.md` | System prompt of the Maker. |
 | `agents/critic.md` | System prompt of the Critic. |
 | `assets/SpaceGrotesk-*.ttf` | Page font: Regular, Medium, Bold (SIL OFL, see `assets/OFL.txt`). |
+| `assets/IBMPlexMono-*.ttf` | Mono font for labels, numbers, thoughts: Regular, Medium (SIL OFL, see `assets/OFL-IBMPlexMono.txt`). |
 | `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`) and stores works and votes in `data/`. Python standard library only. |
 | `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
@@ -369,14 +370,22 @@ the operator console.
   the same computer through `BroadcastChannel("vorkurs-show")`. A show window
   greets every 2 s and gets the current state back; it has no controls.
 - **Ideator stage:** one key thought at a time, then the approach names under
-  "presents n approaches", then "chooses one" while the chosen one stays. A rescue shows "steer" or "new concept" with the name.
+  "presents n approaches", then "chooses one" while the chosen one stays. A
+  rescue shows "steer" or "new concept" with the name. Its instrument band
+  holds the **concept clock**. When a run ends, the stage prints the run's
+  **receipt** over its whole body, line by line: prompt, each concept with its
+  best score and attempts, attempts, rescues, duration, final score against
+  the threshold, models, the final's title and how it was chosen.
 - **Maker stage:** while the Maker thinks, one key thought at a time stands
   where the work will appear; then the newest work and title; "Attempt n · time since the run
   started"; a field of thumbnails of every visible attempt that shrinks as it
-  fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns).
+  fills (at least `THUMBNAIL_MIN_COLUMNS`, 12, columns). A new attempt
+  **dithers in**; the final and the thumbnails stand clean. No instrument
+  band.
 - **Critic stage:** while the Critic judges, one key thought at a time stands
   where the score will appear; then the newest `promptScore`, very large,
-  "Composition n · Feel n" under it, and the best of the run.
+  "Composition n · Feel n" under it, and the best of the run. Its instrument
+  band holds the **score trace** and the **attempt ledger**.
 - Each stage has the prompt on top, with Up next on the right of the same
   line, and the agent's `say` as a subtitle at the bottom. The subtitle field
   has a fixed height sized for about 150 characters; a longer line scrolls up
@@ -390,6 +399,21 @@ the operator console.
   turn (the clock counts the turn), then "speaking" while its line is said
   (German: "denkt", "spricht"). After a run
   every stage stays bright until the next run starts.
+- **Instruments** (the band between a stage's body and its subtitle, about a
+  quarter of its height), drawn from `showState.attempts`, one entry per
+  attempt with concept, score (`null` if failed), level and seconds since the
+  run started:
+  - **Concept clock:** one ring per concept, inside out; one arc per attempt,
+    thicker and darker for a higher score; the newest concept cyan; a hand
+    on the newest attempt. Room for `CLOCK_MIN_SLOTS` (20), then it grows.
+  - **Score trace:** a bar per attempt, the threshold dashed, the best bar
+    blue, the newest cyan, concept changes as dotted lines.
+  - **Attempt ledger:** the last `LEDGER_ROWS` (6) attempts, newest on top in
+    blue: number, time, score, level.
+- Key thoughts type in behind a block cursor, within at most 1.5 s, so the
+  pace stays the reading time's.
+- Show windows start black; `I` switches a show window between black and
+  grey, and each one keeps its choice in `localStorage`, keyed by its hash.
 - Show and `#choose` drop the common "Visualize" / "Visualisiere" from the
   prompt.
 - **Pace:** stage steps and subtitles join the speech queue; each stays for
@@ -444,11 +468,21 @@ the operator console.
   that one attempt. `Escape`, the X button or a click outside closes it.
 - The Critic's `analysis` is therefore never on a poster; it is in the viewer
   and folded in the Critic panel.
-- **Invert** flips the page between light and dark. It is not saved. The work
-  keeps its own colours: white paper, black shapes, in both modes.
-- The interface uses Space Grotesk (`assets/`), Medium for headings and the
-  large score. The agent config, other textareas and raw model answers stay
-  monospace.
+- **Look:** an instrument panel. Pale grey ground, ink, thin lines, corner
+  brackets, labels like "FIG. 02 / MAKER". `#0057ff` marks what can be pressed
+  or stands out, cyan only what is live. The colours are CSS variables in
+  `style.css`; labels say only true things, never decorative numbers.
+- **Invert** switches the studio to black by swapping those variables. It is
+  not saved. The work keeps its own colours: white paper, black shapes, in both
+  modes.
+- **Dither-in:** a new work resolves from coarse dots into the clean SVG
+  (`ditherIn` in `shared.js`, about 1 s), in the studio's Maker panel and on
+  the Maker stage. It is a canvas laid over the SVG for display only: the SVG,
+  downloads, the Critic's image and the vote are never dithered. Skipped with
+  reduced motion and for a loaded run.
+- The interface uses Space Grotesk for headings, the prompt and the large
+  score, IBM Plex Mono for labels, buttons, numbers, thoughts, the ledger and
+  the receipt. Both are in `assets/`.
 
 ### Memory
 
@@ -700,6 +734,12 @@ tables for anything with columns.
 | **studio view** | The page with control bar, run strip and panels: runs the loop. | admin, dashboard |
 | **show view** | The exhibition display: one stage per agent, fed by the studio. | presentation, kiosk |
 | **stage** | One agent's area in the show view: prompt, its current step, subtitle. | screen (that is the hardware), slide |
+| **instrument band** | The strip on a stage between its body and its subtitle, holding the stage's instruments. | HUD, widget area |
+| **concept clock** | The Ideator stage's dial: a ring per concept, an arc per attempt. | radar, gauge |
+| **score trace** | The Critic stage's bars of every attempt's score against the threshold. | chart, waveform |
+| **attempt ledger** | The Critic stage's table of the newest attempts. | log, list |
+| **receipt** | The run's summary, printed on the Ideator stage after a run. | report, bill |
+| **dither-in** | A new work resolving from dots into the clean SVG; display only. | glitch, fade |
 | **poster** | The grid block for one draft: image, attempt number, title, score, feedback and a View button. | card, tile, preview |
 | **viewer** | The modal with one draft large, its `analysis`, and Save SVG / Save PNG. | lightbox, popup, modal |
 | **attempt** | The number of a draft within the run, from 1. | round, step, try |
