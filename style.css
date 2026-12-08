@@ -164,6 +164,18 @@ html.is-inverted {
   min-height: 2.2em;
   padding: 0.2em 0.6em;
 }
+/* Back to the station's home; sits left of the language switch. */
+.station .home-button {
+  position: fixed;
+  top: 1rem;
+  right: 7.5rem;
+  z-index: 10;
+  min-height: 2.2em;
+  padding: 0.2em 0.8em;
+}
+.station .home-button::before {
+  content: "← ";
+}
 .work-image {
   display: block;
   background: #fff;

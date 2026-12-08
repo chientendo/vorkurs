@@ -314,3 +314,42 @@ function typeText(element, text, totalMs = 1500) {
   };
   step();
 }
+
+// ---------- Votes ----------
+
+function formatShare(part, whole) {
+  return `${Math.round((100 * part) / whole)} %`;
+}
+
+// Totals over votes: which side felt more creative, and how often a guess found the AI.
+function countVoteTotals(votes, worksById) {
+  const counts = { voteCount: 0, human: 0, machine: 0, equal: 0, guessCount: 0, correct: 0, unknown: 0 };
+  for (const vote of votes) {
+    const pair = vote.workIds.map((workId) => worksById.get(workId));
+    if (pair.some((work) => !work)) continue;
+    const humanLetter = pair[0].author === "human" ? "a" : "b";
+    counts.voteCount += 1;
+    if (vote.creative === "equal") counts.equal += 1;
+    else if (vote.creative === humanLetter) counts.human += 1;
+    else counts.machine += 1;
+    if (vote.guess === "unknown") {
+      counts.unknown += 1;
+    } else {
+      counts.guessCount += 1;
+      if (vote.guess !== humanLetter) counts.correct += 1;
+    }
+  }
+  return counts;
+}
+
+// ---------- Station ----------
+
+// The station's home hands its language to Draw and Vote as ?lang=de.
+function getStationLanguage() {
+  return new URLSearchParams(location.search).get("lang") === "de" ? "de" : "en";
+}
+
+// Idle or done: back to the home of the station, in English for the next visitor.
+function goStationHome() {
+  location.href = "station.html";
+}

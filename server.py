@@ -2,7 +2,7 @@
 """Serves this folder, holds the visitors' next prompt and stores works and votes.
 Standard library only.
 
-The iPad (#choose) and the design station post a prompt id to /next-prompt;
+The station's Draw (and the older #choose page) posts a prompt id to /next-prompt;
 the studio asks for it every few seconds. Works (human and machine) and votes
 are stored as one JSON file each in data/, which stays out of git.
 Run from this folder: python3 server.py
@@ -95,6 +95,7 @@ def read_work(body):
             "startedAt": run["startedAt"][:40],
             "attemptCount": run.get("attemptCount") if is_number(run.get("attemptCount")) else None,
             "selection": str(run.get("selection", ""))[:120],
+            "finalScore": run.get("finalScore") if is_number(run.get("finalScore")) else None,
             "models": {
                 name: str(model)[:80]
                 for name, model in (run.get("models") or {}).items()
@@ -102,6 +103,33 @@ def read_work(body):
             },
         }
     return work
+
+
+def read_text(value, limit):
+    return value[:limit] if isinstance(value, str) else ""
+
+
+def read_critique(body):
+    # The Critic's verdict on a human work, made by the studio; scores may be missing.
+    def read_score(name):
+        value = body.get(name)
+        return value if is_number(value) and 0 <= value <= 100 else None
+
+    if read_score("promptScore") is None:
+        return None
+    critique = {
+        "createdAt": now(),
+        **{name: read_score(name) for name in ("promptScore", "compositionScore", "feelScore")},
+        **{name: read_text(body.get(name), 2000) for name in ("compositionReason", "feelReason", "feedback", "say")},
+        "analysis": read_text(body.get("analysis"), 6000),
+        "thoughts": read_text(body.get("thoughts"), 6000),
+        "language": body.get("language") if body.get("language") in ("en", "de") else None,
+        "model": read_text(body.get("model"), 80),
+        # What shaped the verdict, as a run keeps it: the filled Critic prompt and the settings.
+        "criticPrompt": read_text(body.get("criticPrompt"), 40000),
+        "settings": body.get("settings") if isinstance(body.get("settings"), dict) else {},
+    }
+    return critique
 
 
 def load_folder(folder):
@@ -153,6 +181,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.post_vote(body)
         elif re.fullmatch(r"/works/[0-9A-Za-z-]{1,60}/hide", self.path):
             self.post_hide(self.path.split("/")[2], body)
+        elif re.fullmatch(r"/works/[0-9A-Za-z-]{1,60}/critique", self.path):
+            self.post_critique(self.path.split("/")[2], body)
         else:
             self.send_error(404)
 
@@ -211,7 +241,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "language": body["language"],
         }
         save(VOTES_FOLDER, vote)
-        self.send_json(vote)
+        self.send_json({**vote, "isPilot": vote["createdAt"] < PILOT_UNTIL})
 
     # shortcut: anyone on the exhibition network can hide a work; add a password
     # if the station network is ever open to the public.
@@ -222,6 +252,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         work = json.loads(path.read_text(encoding="utf-8"))
         work["isHidden"] = bool(body.get("isHidden", True))
+        save(WORKS_FOLDER, work)
+        self.send_json(work)
+
+    def post_critique(self, work_id, body):
+        path = WORKS_FOLDER / f"{work_id}.json"
+        if not ID_PATTERN.fullmatch(work_id) or not path.exists():
+            self.send_error(404)
+            return
+        work = json.loads(path.read_text(encoding="utf-8"))
+        critique = read_critique(body)
+        if work["author"] != "human" or critique is None:
+            self.send_error(400)
+            return
+        work["critique"] = critique
         save(WORKS_FOLDER, work)
         self.send_json(work)
 
@@ -244,5 +288,5 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     host = socket.gethostname()
     print(f"VORKURS: http://localhost:{PORT}")
-    print(f"Stations on the same network: http://{host}:{PORT}/draw.html, /vote.html, /archive.html, /#choose")
+    print(f"On the same network: station http://{host}:{PORT}/station.html, archive wall /archive.html")
     http.server.ThreadingHTTPServer(("", PORT), Handler).serve_forever()

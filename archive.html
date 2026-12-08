@@ -109,6 +109,9 @@
         font: 500 1.05rem var(--sans);
         color: var(--ink);
       }
+      .work-critic {
+        color: var(--accent);
+      }
       .work-rank {
         font-weight: 700;
       }
@@ -159,6 +162,7 @@
           pilot: "Pilot, before the exhibition",
           pilotTag: "pilot",
           won: "won {share} of {n} votes",
+          critic: "Critic: {n}",
           fewVotes: "{n} of {min} votes needed for a rank",
           reached: "{n} attempts, the Critic scored it 95 or more",
           bestOf: "{n} attempts, the best one, stopped by hand",
@@ -181,6 +185,7 @@
           pilot: "Pilot, vor der Ausstellung",
           pilotTag: "Pilot",
           won: "gewann {share} von {n} Stimmen",
+          critic: "Critic: {n}",
           fewVotes: "{n} von {min} Stimmen für einen Rang",
           reached: "{n} Versuche, der Critic gab 95 oder mehr",
           bestOf: "{n} Versuche, der beste, von Hand gestoppt",
@@ -194,6 +199,9 @@
       // A work is ranked once it has been in this many votes.
       const MIN_VOTES_FOR_RANK = 3;
       const REFRESH_MS = 10_000;
+      // The wall scrolls on its own: speed, and the rest at the top and the bottom.
+      const WALL_PIXELS_PER_SECOND = 40;
+      const WALL_REST_MS = 6000;
       const isAdmin = location.hash === "#admin";
 
       let language = "en";
@@ -201,10 +209,6 @@
       let votes = [];
 
       // ---------- Numbers ----------
-
-      function formatShare(part, whole) {
-        return `${Math.round((100 * part) / whole)} %`;
-      }
 
       // "Equal" counts as half a win for both works.
       function getWorkStats(votes) {
@@ -222,26 +226,6 @@
       }
 
       // Votes on works that are gone or hidden do not count.
-      function countVotes(votes, worksById) {
-        const counts = { voteCount: 0, human: 0, machine: 0, equal: 0, guessCount: 0, correct: 0, unknown: 0 };
-        for (const vote of votes) {
-          const pair = vote.workIds.map((workId) => worksById.get(workId));
-          if (pair.some((work) => !work)) continue;
-          const humanLetter = pair[0].author === "human" ? "a" : "b";
-          counts.voteCount += 1;
-          if (vote.creative === "equal") counts.equal += 1;
-          else if (vote.creative === humanLetter) counts.human += 1;
-          else counts.machine += 1;
-          if (vote.guess === "unknown") {
-            counts.unknown += 1;
-          } else {
-            counts.guessCount += 1;
-            if (vote.guess !== humanLetter) counts.correct += 1;
-          }
-        }
-        return counts;
-      }
-
       function rankWorks(works, stats) {
         const isRanked = (work) => (stats.get(work.id)?.voteCount ?? 0) >= MIN_VOTES_FOR_RANK;
         const share = (work) => stats.get(work.id).wins / stats.get(work.id).voteCount;
@@ -305,8 +289,8 @@
       // the wall shows the pilot's, labelled as such.
       function showNumbers(worksById) {
         numbersArea.replaceChildren();
-        const exhibitionCounts = countVotes(votes.filter((vote) => !vote.isPilot), worksById);
-        const pilotCounts = countVotes(votes.filter((vote) => vote.isPilot), worksById);
+        const exhibitionCounts = countVoteTotals(votes.filter((vote) => !vote.isPilot), worksById);
+        const pilotCounts = countVoteTotals(votes.filter((vote) => vote.isPilot), worksById);
         if (exhibitionCounts.voteCount === 0 && pilotCounts.voteCount > 0) {
           appendElement(numbersArea, "p", getLabel("pilot"), "pilot-note");
           showCounts(numbersArea, pilotCounts);
@@ -344,6 +328,12 @@
         image.alt = "";
         appendElement(card, "span", work.title, "work-title");
         appendElement(card, "span", describeOrigin(work));
+        // The Critic's score, the same judge for both: a human work's own critique,
+        // a machine final's last score.
+        const criticScore = work.critique?.promptScore ?? work.run?.finalScore;
+        if (Number.isFinite(criticScore)) {
+          appendElement(card, "span", getLabel("critic", { n: criticScore }), "work-critic");
+        }
         const entry = stats.get(work.id) ?? { voteCount: 0, wins: 0 };
         if (entry.voteCount >= MIN_VOTES_FOR_RANK) {
           const share = formatShare(entry.wins, entry.voteCount);
@@ -453,7 +443,7 @@
           { workIds: ["h", "gone"], creative: "a", guess: "b" },
         ];
         const worksById = new Map(testWorks.map((work) => [work.id, work]));
-        const counts = countVotes(testVotes, worksById);
+        const counts = countVoteTotals(testVotes, worksById);
         const stats = getWorkStats(testVotes.slice(0, 3));
         const ranked = rankWorks(testWorks, stats);
         const checks = [
@@ -479,9 +469,41 @@
         showArchive();
       });
 
+      // ---------- Wall ----------
+
+      // Nobody touches the wall: it scrolls down, rests, jumps to the top and
+      // switches between English and German for the next pass.
+      // With reduced motion it pages down a screen at a time instead.
+      async function runWall() {
+        const rest = () => new Promise((resolve) => setTimeout(resolve, WALL_REST_MS));
+        for (;;) {
+          await rest();
+          const isReduced = isReducedMotion();
+          let lastTime = performance.now();
+          let position = 0;
+          while (window.scrollY + innerHeight < document.documentElement.scrollHeight - 2) {
+            if (isReduced) {
+              await rest();
+              window.scrollBy(0, innerHeight * 0.9);
+              continue;
+            }
+            const now = await new Promise((resolve) => requestAnimationFrame(resolve));
+            // Fractions of a pixel add up here; scrollTo itself rounds them away.
+            position = Math.max(position, window.scrollY) + ((now - lastTime) / 1000) * WALL_PIXELS_PER_SECOND;
+            lastTime = now;
+            window.scrollTo(0, position);
+          }
+          await rest();
+          window.scrollTo(0, 0);
+          language = language === "en" ? "de" : "en";
+          showArchive();
+        }
+      }
+
       loadArchive();
       setInterval(loadArchive, REFRESH_MS);
       if (location.hash === "#selfcheck") runSelfCheck();
+      else if (!isAdmin) runWall();
     </script>
   </body>
 </html>

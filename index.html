@@ -254,6 +254,13 @@
       .critique {
         cursor: pointer;
       }
+      .human-critique svg {
+        display: block;
+        width: min(50%, 180px);
+        height: auto;
+        margin: 4px 0 8px;
+        outline: 1px solid var(--line);
+      }
       .divider {
         cursor: col-resize;
         touch-action: none;
@@ -734,6 +741,19 @@
         text-align: center;
         color: var(--accent);
       }
+      .critic-work {
+        flex: none;
+        height: 34cqh;
+      }
+      .critic-work:empty {
+        display: none;
+      }
+      .stage.has-human-work .stage-score {
+        font-size: 14cqh;
+      }
+      .stage.has-human-work .stage-thought {
+        font-size: 2.6cqh;
+      }
       /* Instruments: the Ideator's concept clock, the Critic's trace and ledger. */
       .stage-band {
         flex: none;
@@ -870,11 +890,9 @@
         <option value="#show=ideator">Show, Ideator</option>
         <option value="#show=maker">Show, Maker</option>
         <option value="#show=critic">Show, Critic</option>
-        <option value="draw.html">Design station</option>
-        <option value="vote.html">Voting station</option>
-        <option value="archive.html">Archive</option>
+        <option value="station.html">Station: Draw and Vote</option>
+        <option value="archive.html">Archive wall</option>
         <option value="archive.html#admin">Archive, admin</option>
-        <option value="#choose">iPad: choose next prompt</option>
       </select>
     </header>
 
@@ -995,6 +1013,7 @@
           <p class="stage-arrival"></p>
         </div>
         <div class="stage-body bracket">
+          <div class="stage-work critic-work" id="criticWorkArea"></div>
           <p class="stage-thought is-key" id="criticThoughtText"></p>
           <p class="stage-score" id="scoreText"></p>
           <p class="stage-subscores" id="subscoresText"></p>
@@ -1108,6 +1127,8 @@
       const LEDGER_ROWS = 6;
       const RECEIPT_WIDTH = 36;
       const RECEIPT_LINE_MS = 110;
+      // How often the studio looks for human works the Critic has not judged.
+      const HUMAN_CRITIQUE_POLL_MS = 20_000;
       // Key thoughts are voiced quieter and faster than a spoken line.
       const THOUGHT_VOICE = { rate: 1.1, volume: 0.6 };
       // Replay, not saved with a run: how long each model call seems to think.
@@ -1141,6 +1162,7 @@
           receipt: "Receipt",
           machineLoop: "VORKURS / machine loop",
           duration: "Duration",
+          humanWork: "Human work",
           categories: {},
         },
         de: {
@@ -1168,6 +1190,7 @@
           receipt: "Beleg",
           machineLoop: "VORKURS / Maschinenschleife",
           duration: "Dauer",
+          humanWork: "Werk eines Menschen",
           categories: CATEGORY_NAMES_DE,
         },
       };
@@ -1301,6 +1324,7 @@
       const scoreText = document.querySelector("#scoreText");
       const bestText = document.querySelector("#bestText");
       const criticThoughtText = document.querySelector("#criticThoughtText");
+      const criticWorkArea = document.querySelector("#criticWorkArea");
       const subscoresText = document.querySelector("#subscoresText");
       const criticLabelText = document.querySelector("#criticLabelText");
       const clockSvg = document.querySelector("#clockSvg");
@@ -1338,6 +1362,10 @@
       // The visitors' choice, waiting for the next run; a later choice replaces it.
       let upNextPrompt = null;
       let isLoopWaiting = false;
+      // Human works are judged between runs; a run waits for the one in progress.
+      let humanCritique = Promise.resolve();
+      let isCritiquingHuman = false;
+      let isRunRequested = false;
       let showLabels = SHOW_LABELS.en;
       // The visitor choice whose arrival this window played last.
       let lastArrivalAt = null;
@@ -1956,6 +1984,26 @@
       }
 
       // Two sub-scores from the Critic; the code, not the model, computes the score.
+      // The Critic's answer as a critique; the code computes promptScore.
+      function readCritique(critiqueText) {
+        const critique = extractJson(critiqueText);
+        const compositionScore = Number(critique?.compositionScore);
+        const feelScore = Number(critique?.feelScore);
+        return {
+          rawText: critiqueText,
+          thoughts: getThoughts(critiqueText),
+          analysis: critique?.analysis ?? "",
+          compositionScore,
+          compositionReason: critique?.compositionReason ?? "",
+          feelScore,
+          feelReason: critique?.feelReason ?? "",
+          feedback: critique?.feedback ?? "",
+          say: typeof critique?.say === "string" ? critique.say : "",
+          promptScore: computePromptScore(compositionScore, feelScore),
+          promptScoreSource: "computed: mean of compositionScore and feelScore",
+        };
+      }
+
       function computePromptScore(compositionScore, feelScore) {
         return Number.isFinite(compositionScore) && Number.isFinite(feelScore)
           ? Math.round((compositionScore + feelScore) / 2)
@@ -2128,22 +2176,7 @@
             });
             feedCriticThoughts(critiqueText, true);
             liveCritique.remove();
-            const critique = extractJson(critiqueText);
-            const compositionScore = Number(critique?.compositionScore);
-            const feelScore = Number(critique?.feelScore);
-            draft.critique = {
-              rawText: critiqueText,
-              thoughts: getThoughts(critiqueText),
-              analysis: critique?.analysis ?? "",
-              compositionScore,
-              compositionReason: critique?.compositionReason ?? "",
-              feelScore,
-              feelReason: critique?.feelReason ?? "",
-              feedback: critique?.feedback ?? "",
-              say: typeof critique?.say === "string" ? critique.say : "",
-              promptScore: computePromptScore(compositionScore, feelScore),
-              promptScoreSource: "computed: mean of compositionScore and feelScore",
-            };
+            draft.critique = readCritique(critiqueText);
             const poster = showDraft(panels.maker.currentArea, draft);
             poster.classList.add("is-scored");
             pendingPoster.replaceWith(poster);
@@ -2247,6 +2280,124 @@
         await speechQueue;
       }
 
+      // ---------- Human works ----------
+
+      // Between runs only, one work at a time: the Critic judges every human work
+      // that has no critique yet, exactly as it judges the Maker: image and prompt only.
+      function critiqueHumanWorks() {
+        if (isCritiquingHuman || isRunRequested || runButton.disabled) return;
+        isCritiquingHuman = true;
+        humanCritique = (async () => {
+          try {
+            const response = await fetch("/works", { cache: "no-store" });
+            if (!response.ok) return;
+            const works = (await response.json()).filter(
+              (work) =>
+                work.author === "human" &&
+                !work.critique &&
+                PROMPT_POOL.some((prompt) => prompt.id === work.promptId),
+            );
+            for (const work of works) {
+              if (isRunRequested || runButton.disabled) break;
+              await critiqueHumanWork(work);
+            }
+          } catch (error) {
+            // Without server.py there are no human works; anything else is reported.
+            if (!(error instanceof TypeError)) setStatus(`Human work not judged: ${error.message}`);
+          } finally {
+            isCritiquingHuman = false;
+          }
+        })();
+      }
+
+      async function critiqueHumanWork(work) {
+        const prompt = PROMPT_POOL.find((entry) => entry.id === work.promptId);
+        const language = languageSelect.value;
+        const settings = { ...SETTINGS, OUTPUT_LANGUAGE: LANGUAGES[language] };
+        // Not a run: a small record of the same shape, so callModel can log the call.
+        const critiqueRun = {
+          agentConfig: readAgentConfig(),
+          agentPrompts: await loadAgentPrompts(settings),
+          calls: [],
+        };
+        const { shapes } = readComposition({ shapes: work.shapes, title: work.title });
+        const svg = renderSvg(shapes);
+        const imageBase64 = await renderPngBase64(svg);
+        setStatus(`Critic: human work “${work.title}”`);
+        let previousCritic = null;
+        // Queued, so the run's last lines are said before the stage changes.
+        speechQueue = speechQueue.then(() => updateShow((state) => {
+          previousCritic = state.critic;
+          state.critic = {
+            ...createShowState().critic,
+            humanWork: { shapes, title: work.title },
+            label: `${showLabels.humanWork} · “${work.title}”`,
+          };
+        }));
+        await speechQueue;
+        try {
+          await judgeHumanWork(work, prompt, language, settings, critiqueRun, svg, imageBase64);
+        } finally {
+          // The stage goes back to the run it showed before, also after a failure.
+          speechQueue = speechQueue.then(() => updateShow((state) => {
+            state.critic = previousCritic;
+            state.working = null;
+          }));
+          await speechQueue;
+        }
+      }
+
+      async function judgeHumanWork(work, prompt, language, settings, critiqueRun, svg, imageBase64) {
+        const record = startRecord("critic");
+        record.classList.add("human-critique");
+        appendElement(record, "h3", `Human work · “${work.title}”`);
+        record.insertAdjacentHTML("beforeend", svg);
+        const liveThoughts = appendElement(record, "p", "", "thoughts");
+        const feedThoughts = createThoughtFeed("critic");
+        const critiqueText = await callModel(critiqueRun, "critic", {
+          text: [`Prompt: ${prompt[language]}`, describeJudgements(readMemory())].filter(Boolean).join("\n\n"),
+          imageBase64,
+          onText: (partialText) => {
+            liveThoughts.textContent = getKeyThoughts(partialText);
+            feedThoughts(partialText, false);
+          },
+        });
+        feedThoughts(critiqueText, true);
+        const critique = readCritique(critiqueText);
+        liveThoughts.remove();
+        appendElement(record, "p", `Score ${critique.promptScore}`, "score");
+        if (Number.isFinite(critique.compositionScore)) appendElement(record, "p", describeSubscores(critique));
+        if (critique.feedback) appendElement(record, "p", `Feedback: ${critique.feedback}`);
+        const details = appendElement(record, "details");
+        appendElement(details, "summary", "Thoughts and analysis");
+        appendElement(details, "p", `${formatThoughts(critique.thoughts)}\n\n${critique.analysis || "No analysis."}`);
+        showCutOffWarning(critiqueRun, critiqueRun.calls.at(-1), record);
+        speechQueue = speechQueue.then(() => updateShow((state) => {
+          state.critic.thought = "";
+          state.critic.score = critique.promptScore;
+          state.critic.compositionScore = critique.compositionScore;
+          state.critic.feelScore = critique.feelScore;
+          state.presenting = "critic";
+        }));
+        await speak("critic", critique.say);
+        if (!Number.isFinite(critique.promptScore)) {
+          appendElement(record, "p", "No readable score: not saved, the work is judged again later.", "warning");
+          return;
+        }
+        const response = await fetch(`/works/${work.id}/critique`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...critique,
+            language,
+            model: critiqueRun.agentConfig.critic.model,
+            criticPrompt: critiqueRun.agentPrompts.critic,
+            settings,
+          }),
+        });
+        if (!response.ok) throw new Error(`server answered ${response.status}`);
+      }
+
       // ---------- Archive ----------
 
       // Only finals go to the archive, where people vote on them against human works.
@@ -2269,6 +2420,7 @@
                 startedAt: run.startedAt,
                 attemptCount: run.drafts.length,
                 selection: run.final.selection,
+                finalScore: run.final.promptScore,
                 models,
               },
             }),
@@ -2388,6 +2540,11 @@
       // ---------- Running ----------
 
       async function startRun(prompt, promptSource) {
+        // A human work being judged finishes first; then the run has the models.
+        isRunRequested = true;
+        if (isCritiquingHuman) setStatus("The Critic finishes a human work, then the run starts.");
+        await humanCritique;
+        isRunRequested = false;
         clearPanels();
         currentRun = null;
         isStopRequested = false;
@@ -2634,6 +2791,8 @@
           // Set when the run ends; the Ideator stage prints it.
           receipt: null,
           critic: {
+            // A human work the Critic judges between runs: shapes and title.
+            humanWork: null,
             score: null,
             compositionScore: null,
             feelScore: null,
@@ -2926,6 +3085,14 @@
       }
 
       function renderCriticStage(critic) {
+        // Between runs the Critic may judge a human work: the work stands above its verdict.
+        const humanKey = critic.humanWork ? JSON.stringify(critic.humanWork) : "";
+        if (criticWorkArea.dataset.key !== humanKey) {
+          criticWorkArea.dataset.key = humanKey;
+          criticWorkArea.replaceChildren();
+          if (critic.humanWork) criticWorkArea.insertAdjacentHTML("beforeend", renderSvg(critic.humanWork.shapes));
+        }
+        stages.critic.stageElement.classList.toggle("has-human-work", Boolean(critic.humanWork));
         // A thought stands where the score will appear, until the score replaces it.
         if (criticThoughtText.dataset.text !== critic.thought) {
           criticThoughtText.dataset.text = critic.thought;
@@ -2938,7 +3105,8 @@
           isScoreShown && Number.isFinite(critic.compositionScore)
             ? `${showLabels.composition} ${critic.compositionScore} · ${showLabels.feel} ${critic.feelScore}`
             : "";
-        bestText.textContent = Number.isFinite(critic.bestScore) ? `${showLabels.best} ${critic.bestScore}` : "";
+        bestText.textContent =
+          Number.isFinite(critic.bestScore) && !critic.humanWork ? `${showLabels.best} ${critic.bestScore}` : "";
         criticLabelText.textContent = critic.label;
       }
 
@@ -4637,6 +4805,7 @@
           });
           pollNextPrompt();
           setInterval(pollNextPrompt, 3000);
+          setInterval(critiqueHumanWorks, HUMAN_CRITIQUE_POLL_MS);
           // Escape leaves the show view in the studio window; show windows have nothing else.
           document.addEventListener("keydown", (event) => {
             if (event.key === "Escape" && document.body.classList.contains("is-show")) setShowMode(false);

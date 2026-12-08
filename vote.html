@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, user-scalable=no"
     />
-    <title>VORKURS · voting station</title>
+    <title>VORKURS · station · vote</title>
     <link rel="stylesheet" href="style.css" />
     <style>
       .vote-screen {
@@ -18,7 +18,7 @@
         padding: 1.5rem 2rem;
       }
       .vote-header {
-        padding-right: 8rem;
+        padding-right: 15rem;
       }
       .prompt-text {
         font-size: 0.85rem;
@@ -85,6 +85,13 @@
         align-items: center;
         justify-content: space-between;
       }
+      .totals-text {
+        margin: 0.3rem 0 0;
+        font: 0.8rem/1.5 var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--secondary);
+      }
       .result-text {
         font-size: 1.4rem;
         font-weight: 500;
@@ -115,6 +122,7 @@
     </style>
   </head>
   <body class="station">
+    <button id="homeButton" class="home-button" type="button" data-label="home"></button>
     <div class="language-switch">
       <button id="englishButton" type="button" aria-pressed="true">EN</button>
       <button id="germanButton" type="button" aria-pressed="false">DE</button>
@@ -145,7 +153,10 @@
         <button type="button" data-answer="b">B</button>
       </div>
       <div id="revealRow" class="reveal-row" hidden>
-        <p id="resultText" class="result-text"></p>
+        <div>
+          <p id="resultText" class="result-text"></p>
+          <p id="totalsText" class="totals-text"></p>
+        </div>
         <button
           id="nextButton"
           class="is-primary"
@@ -179,14 +190,17 @@
           machine: "AI",
           reached: "final after {n} attempts: the Critic scored it 95 or more",
           bestOf: "final after {n} attempts: the best one, stopped by hand",
-          drawn: "drawn at the design station",
+          drawn: "drawn at the station",
           right: "Right.",
           wrong: "Not quite.",
           noGuess: "Now you know.",
           notSaved: "Your vote was not saved.",
           next: "Next pair",
           skip: "Skip",
-          empty: "No pairs to vote on yet. Draw a work at the design station.",
+          home: "Home",
+          totals: "So far, {n} votes: human {human} · AI {machine} · equal {equal} · {correct} recognised the AI",
+          pilot: "pilot",
+          empty: "No pairs to vote on yet. Draw a work: go back with Home."
         },
         de: {
           creative: "Welches wirkt auf dich kreativer?",
@@ -197,14 +211,17 @@
           machine: "KI",
           reached: "Ergebnis nach {n} Versuchen: der Critic gab 95 oder mehr",
           bestOf: "Ergebnis nach {n} Versuchen: der beste, von Hand gestoppt",
-          drawn: "an der Zeichenstation gezeichnet",
+          drawn: "an der Station gezeichnet",
           right: "Richtig.",
           wrong: "Nicht ganz.",
           noGuess: "Jetzt weißt du es.",
           notSaved: "Deine Stimme wurde nicht gespeichert.",
           next: "Nächstes Paar",
           skip: "Überspringen",
-          empty: "Noch keine Paare zum Abstimmen. Zeichne ein Werk an der Zeichenstation.",
+          home: "Start",
+          totals: "Bisher {n} Stimmen: Mensch {human} · KI {machine} · gleich {equal} · {correct} erkannten die KI",
+          pilot: "Pilot",
+          empty: "Noch keine Paare zum Abstimmen. Zeichne ein Werk: zurück mit Start."
         },
       };
 
@@ -212,7 +229,10 @@
       const IDLE_MS = { question: 90_000, reveal: 30_000 };
       const EMPTY_RETRY_MS = 10_000;
 
-      let language = "en";
+      let language = getStationLanguage();
+      // Everything the pair was picked from; the reveal counts the totals from it.
+      let knownWorks = [];
+      let knownVotes = [];
       // pair: { works: [a, b], promptId }; step: "creative", "author" or "reveal".
       let pair = null;
       let step = "creative";
@@ -262,8 +282,11 @@
 
       // ---------- Screens ----------
 
-      function getLabel(key) {
-        return LABELS[language][key];
+      function getLabel(key, values = {}) {
+        return Object.entries(values).reduce(
+          (text, [name, value]) => text.replace(`{${name}}`, value),
+          LABELS[language][key],
+        );
       }
 
       function getWorkUrl(work) {
@@ -318,8 +341,28 @@
         if (isReveal) showResult();
       }
 
+      // Where this voter stands among all: the exhibition's votes, or the pilot's
+      // while the exhibition has none, as on the archive wall.
+      function showTotals() {
+        const worksById = new Map(knownWorks.map((work) => [work.id, work]));
+        const exhibition = knownVotes.filter((vote) => !vote.isPilot);
+        const counted = exhibition.length ? exhibition : knownVotes;
+        const counts = countVoteTotals(counted, worksById);
+        if (!counts.voteCount) return;
+        const share = (part, whole) => formatShare(part, whole || 1);
+        const text = getLabel("totals", {
+          n: counts.voteCount,
+          human: share(counts.human, counts.voteCount),
+          machine: share(counts.machine, counts.voteCount),
+          equal: share(counts.equal, counts.voteCount),
+          correct: share(counts.correct, counts.guessCount),
+        });
+        totalsText.textContent = exhibition.length ? text : `${text} · ${getLabel("pilot")}`;
+      }
+
       function showResult() {
         if (resultText.dataset.error) return;
+        if (totalsText.textContent) showTotals();
         const machineLetter = pair.works[0].author === "machine" ? "a" : "b";
         if (guessAnswer === "unknown") resultText.textContent = getLabel("noGuess");
         else resultText.textContent = getLabel(guessAnswer === machineLetter ? "right" : "wrong");
@@ -328,10 +371,7 @@
       function restartIdleTimer() {
         clearTimeout(idleTimer);
         if (!pair) return;
-        idleTimer = setTimeout(
-          () => loadPair(true),
-          step === "reveal" ? IDLE_MS.reveal : IDLE_MS.question,
-        );
+        idleTimer = setTimeout(goStationHome, step === "reveal" ? IDLE_MS.reveal : IDLE_MS.question);
       }
 
       async function fetchJson(url) {
@@ -340,8 +380,8 @@
         return response.json();
       }
 
-      // A new visitor (after the idle time) starts in English again.
-      async function loadPair(isNewVisitor = false) {
+      // The next pair. Idle sends the station home instead, for a new visitor.
+      async function loadPair() {
         let works = [];
         let votes = [];
         try {
@@ -355,7 +395,9 @@
         creativeAnswer = null;
         guessAnswer = null;
         delete resultText.dataset.error;
-        if (isNewVisitor) language = "en";
+        totalsText.textContent = "";
+        knownWorks = works;
+        knownVotes = votes;
         showPair();
         clearTimeout(idleTimer);
         if (pair) restartIdleTimer();
@@ -384,6 +426,8 @@
             }),
           });
           if (!response.ok) throw new Error(`server answered ${response.status}`);
+          knownVotes = [...knownVotes, await response.json()];
+          showTotals();
         } catch (error) {
           console.error(error);
           resultText.dataset.error = "true";
@@ -435,6 +479,7 @@
       }
       nextButton.addEventListener("click", () => loadPair());
       skipButton.addEventListener("click", () => loadPair());
+      homeButton.addEventListener("click", goStationHome);
       document.addEventListener("pointerdown", restartIdleTimer);
 
       loadPair();

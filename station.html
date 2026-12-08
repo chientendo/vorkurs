@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VORKURS · station</title>
+    <link rel="stylesheet" href="style.css" />
+    <style>
+      .home {
+        min-height: 100dvh;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 2rem;
+        max-width: 56rem;
+        margin: 0 auto;
+        padding: 2rem;
+      }
+      .home-heading {
+        font-size: 3.2rem;
+        line-height: 1.1;
+      }
+      .choices {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1.5rem;
+      }
+      /* Each choice is one large target: label, then what happens. */
+      .station .choice {
+        --bracket-length: 22px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.8rem;
+        min-height: 16rem;
+        padding: 2rem;
+        border: 0;
+        text-align: left;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+      .choice-label {
+        font: 500 0.8rem var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .choice-title {
+        font: 500 2.4rem/1.1 var(--sans);
+        color: var(--ink);
+      }
+      .choice-text {
+        font: 1.05rem/1.45 var(--sans);
+        color: var(--secondary);
+      }
+      @media (orientation: portrait) {
+        .choices {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body class="station">
+    <div class="language-switch">
+      <button id="englishButton" type="button" aria-pressed="true">EN</button>
+      <button id="germanButton" type="button" aria-pressed="false">DE</button>
+    </div>
+
+    <main class="home">
+      <p class="fig-label" data-label="figure"></p>
+      <h1 class="home-heading" data-label="heading"></h1>
+      <div class="choices">
+        <button id="drawButton" class="choice bracket" type="button">
+          <span class="choice-label">01</span>
+          <span class="choice-title" data-label="draw"></span>
+          <span class="choice-text" data-label="drawText"></span>
+        </button>
+        <button id="voteButton" class="choice bracket" type="button">
+          <span class="choice-label">02</span>
+          <span class="choice-title" data-label="vote"></span>
+          <span class="choice-text" data-label="voteText"></span>
+        </button>
+      </div>
+    </main>
+
+    <script src="shared.js"></script>
+    <script>
+      "use strict";
+
+      // The station's home: one iPad, two ways in. Draw and Vote come back here.
+      const LABELS = {
+        en: {
+          figure: "VORKURS / station",
+          heading: "Circles, squares, triangles. You and the machine.",
+          draw: "Draw",
+          drawText:
+            "Compose your own answer to a prompt. The machine works on the same prompt next.",
+          vote: "Vote",
+          voteText:
+            "A work by a person and one by the machine: which feels more creative, and which is the AI?",
+        },
+        de: {
+          figure: "VORKURS / Station",
+          heading: "Kreise, Quadrate, Dreiecke. Du und die Maschine.",
+          draw: "Zeichnen",
+          drawText:
+            "Gestalte deine eigene Antwort auf eine Aufgabe. Die Maschine arbeitet danach an derselben.",
+          vote: "Abstimmen",
+          voteText:
+            "Ein Werk eines Menschen, eines der Maschine: Welches wirkt kreativer, und welches ist von der KI?",
+        },
+      };
+      // Without a touch for this long, the home goes back to English.
+      const IDLE_MS = 90_000;
+
+      const englishButton = document.querySelector("#englishButton");
+      const germanButton = document.querySelector("#germanButton");
+      let language = getStationLanguage();
+      let idleTimer = 0;
+
+      function showLanguage() {
+        document.documentElement.lang = language;
+        for (const element of document.querySelectorAll("[data-label]")) {
+          element.textContent = LABELS[language][element.dataset.label];
+        }
+        englishButton.setAttribute("aria-pressed", String(language === "en"));
+        germanButton.setAttribute("aria-pressed", String(language === "de"));
+      }
+
+      function restartIdleTimer() {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          language = "en";
+          showLanguage();
+        }, IDLE_MS);
+      }
+
+      englishButton.addEventListener("click", () => {
+        language = "en";
+        showLanguage();
+      });
+      germanButton.addEventListener("click", () => {
+        language = "de";
+        showLanguage();
+      });
+      document.querySelector("#drawButton").addEventListener("click", () => {
+        location.href = `draw.html?lang=${language}`;
+      });
+      document.querySelector("#voteButton").addEventListener("click", () => {
+        location.href = `vote.html?lang=${language}`;
+      });
+      document.addEventListener("pointerdown", restartIdleTimer);
+      showLanguage();
+      restartIdleTimer();
+    </script>
+  </body>
+</html>

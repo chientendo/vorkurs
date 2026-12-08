@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, user-scalable=no"
     />
-    <title>VORKURS · design station</title>
+    <title>VORKURS · station · draw</title>
     <link rel="stylesheet" href="style.css" />
     <style>
       .screen {
@@ -201,6 +201,7 @@
     </style>
   </head>
   <body class="station">
+    <button id="homeButton" class="home-button" type="button" data-label="home"></button>
     <div class="language-switch">
       <button id="englishButton" type="button" aria-pressed="true">EN</button>
       <button id="germanButton" type="button" aria-pressed="false">DE</button>
@@ -328,6 +329,7 @@
           inArchive: "Your work is in the archive.",
           machineNext: "The machine works on the same prompt next. Watch it on the screens.",
           close: "Close",
+          home: "Home",
         },
         de: {
           yourPrompt: "Deine Aufgabe",
@@ -357,11 +359,13 @@
           inArchive: "Dein Werk ist im Archiv.",
           machineNext: "Die Maschine arbeitet als Nächstes an derselben Aufgabe. Schau ihr auf den Bildschirmen zu.",
           close: "Schließen",
+          home: "Start",
         },
       };
 
       // Without a touch for this long, the station starts over for the next visitor.
-      const IDLE_MS = { choose: 90_000, draw: 180_000, title: 180_000, end: 90_000 };
+      // Without a touch for this long, the station goes home and the work is discarded.
+      const IDLE_MS = { start: 90_000, choose: 90_000, draw: 180_000, title: 180_000, end: 90_000 };
       // Grey room around the paper, in canvas units, to reach shapes past its edge.
       const EDGE = 400;
       const NEW_SHAPE_WIDTH = 800;
@@ -389,7 +393,7 @@
       const saveErrorText = document.querySelector("#saveErrorText");
       const wordCountText = document.querySelector("#wordCountText");
 
-      let language = "en";
+      let language = getStationLanguage();
       let prompt = PROMPT_POOL[0];
       let currentScreen = "start";
       let shapes = [];
@@ -688,6 +692,7 @@
 
       function showScreen(name) {
         currentScreen = name;
+        homeButton.hidden = !["start", "choose"].includes(name);
         for (const [screenName, screen] of Object.entries(screens)) {
           screen.hidden = screenName !== name;
         }
@@ -696,7 +701,7 @@
 
       function restartIdleTimer() {
         clearTimeout(idleTimer);
-        if (IDLE_MS[currentScreen]) idleTimer = setTimeout(resetStation, IDLE_MS[currentScreen]);
+        if (IDLE_MS[currentScreen]) idleTimer = setTimeout(goStationHome, IDLE_MS[currentScreen]);
       }
 
       // The prompt with the fewest human works, so every prompt gets human answers.
@@ -719,8 +724,7 @@
         return candidates[Math.floor(Math.random() * candidates.length)];
       }
 
-      async function resetStation() {
-        language = "en";
+      async function startStation() {
         prompt = await pickPrompt();
         showLanguage();
         showScreen("start");
@@ -899,7 +903,9 @@
       });
       titleInput.addEventListener("input", showWordCount);
       titleForm.addEventListener("submit", saveWork);
-      closeButton.addEventListener("click", resetStation);
+      closeButton.addEventListener("click", goStationHome);
+      // Home only before drawing starts, so a tap never throws away a work.
+      homeButton.addEventListener("click", goStationHome);
       editorSvg.addEventListener("pointerdown", startDrag);
       editorSvg.addEventListener("pointermove", moveDrag);
       editorSvg.addEventListener("pointerup", endDrag);
@@ -912,7 +918,7 @@
       document.addEventListener("keydown", restartIdleTimer);
 
       sizeEditor();
-      resetStation();
+      startStation();
       if (location.hash === "#selfcheck") runSelfCheck();
     </script>
   </body>

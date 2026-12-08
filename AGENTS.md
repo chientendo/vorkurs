@@ -44,9 +44,10 @@ wins over the default: use "Reset config" to get the default back.
 | File | What it is |
 | --- | --- |
 | `index.html` | The studio: the machine loop, show view and `#choose`. |
-| `draw.html` | The design station: people draw a work by hand. |
-| `vote.html` | The voting station: a human and a machine work, side by side. |
-| `archive.html` | The archive: every work, ranked, and the numbers wall. |
+| `station.html` | The station's home on the iPad: Draw or Vote. |
+| `draw.html` | Draw, part of the station: people draw a work by hand. |
+| `vote.html` | Vote, part of the station: a human and a machine work, side by side. |
+| `archive.html` | The archive wall: every work, ranked, and the numbers wall, scrolling on its own. |
 | `shared.js` | Canvas, vocabulary, prompt pool, `readComposition`, `renderSvg`; used by all pages. |
 | `style.css` | Font faces and the stations' look. |
 | `agents/ideator.md` | System prompt of the Ideator. |
@@ -322,9 +323,9 @@ Ollama, LM Studio and the llama.cpp server speak the OpenAI chat API:
 
 - On top, the **control bar**: prompt, Run, Stop, Mute, downloads, Load run,
   Replay, timelapse, Invert, Show view, **Open station…** and Settings as a
-  fold-out. Open station opens a show window (all stages or one), the design
-  station, the voting station, the archive (also `#admin`) or `#choose` in a
-  new tab, so a run in the studio goes on.
+  fold-out. Open station opens a show window (all stages or one), the station,
+  the archive wall or its `#admin` in a new tab, so a run in the studio goes
+  on.
 - Below it, the **run strip**: prompt, concept, its best score, attempts
   without gain (`2/5`), the agent at work, and while a call runs its model,
   seconds and characters. When the run ends it shows the final and how it was
@@ -435,13 +436,11 @@ the operator console.
 - The next prompt is the visitors' choice waiting in **Up next** (one slot; a
   later choice replaces it), otherwise one the machine picks at random from
   the pool. Up next stands in the prompt line of every stage.
-- **Visitors choose on an iPad** (an iPhone works too, for testing): it opens
-  `http://<mac name>:8080/#choose`, or `#choose=de` in German (the name
-  `server.py` prints at start), a page of large buttons, one per prompt in
-  the pool. A tap posts the prompt id to `server.py`; the studio
-  asks every 3 s and puts a new choice into Up next. Only ids from
-  `PROMPT_POOL` count; a choice made before the studio opened is ignored. If
-  the post fails, the iPad says so.
+- **Visitors choose by drawing:** the prompt a person starts drawing on at the
+  station is posted to `server.py`; the studio asks every 3 s and puts it
+  into Up next. Only ids from `PROMPT_POOL` count; a choice made before the
+  studio opened is ignored. The older `#choose` page (large buttons, one per
+  prompt) still works the same way, but is no longer part of the exhibition.
 - For the exhibition, connect the iPad by cable (USB-C Ethernet adapter) or
   through an offline Wi-Fi router of its own, and lock it to the page with
   Guided Access. Plain `python3 -m http.server` still serves the studio, but
@@ -547,11 +546,20 @@ the operator console.
 ## Stations and archive
 
 Next to the studio, people draw too, and visitors vote on human against machine
-works. All stations run from the same `server.py`, in a browser on the same
-network: `http://<mac name>:8080/draw.html`, `/vote.html`, `/archive.html`.
-Stations default to English and have an EN/DE switch.
+works. Visitors meet two things, both served by the same `server.py` to a
+browser on the same network:
 
-### Design station (`draw.html`)
+- **The station**, one iPad: `http://<mac name>:8080/station.html`. Its home
+  has two large buttons, **Draw** (`draw.html`) and **Vote** (`vote.html`),
+  and an EN/DE switch; the language goes along as `?lang=de`. Both pages have
+  **Home** and go home by themselves when idle, where the home turns back to
+  English after 90 s.
+- **The archive wall**, a screen nobody touches: `/archive.html`.
+
+The studio's **Open station…** opens either in a new tab.
+
+### Draw (`draw.html`)
+
 
 - iPad (touch) or mouse, pointer events. A3 portrait, the same vocabulary as
   the machine.
@@ -568,8 +576,10 @@ Stations default to English and have an EN/DE switch.
   `MAX_TITLE_WORDS` (5) words, required. One work per visitor, no time limit.
 - Saved: shapes, title, `promptId`, `language`, `durationSeconds` (from
   Start drawing to Save) and `editCount` (every gesture, button and undo).
-- Idle reset: 3 min without a touch while drawing or titling discards the work;
-  90 s on the end screen or the prompt list starts over, in English.
+- Idle: 3 min without a touch while drawing or titling discards the work and
+  goes home; 90 s on the start screen, the prompt list or the end screen goes
+  home. Close on the end screen goes home. Home stands only before drawing
+  starts, so a tap never throws a work away.
 
 ### Machine works
 
@@ -578,7 +588,27 @@ For an older run: Load run, then **Add final to archive**. The server keeps
 one work per run (`run.startedAt`), so sending one twice is harmless. A
 stopped run's final is a best-of; the stations say so.
 
-### Voting station (`vote.html`)
+### The Critic judges human works
+
+- Between runs the studio asks `/works` every `HUMAN_CRITIQUE_POLL_MS` (20 s)
+  for human works without a critique and lets the Critic judge them, one at a
+  time, exactly as it judges the Maker: only the rendered image and the
+  prompt, never that a person made it, plus people's earlier judgements as
+  text. So human and machine scores come from the same judge.
+- A run is never interrupted. While a run, replay or timelapse goes on, it
+  waits; a run started meanwhile (Run, or the loop after its pause) waits for
+  the work being judged, then starts.
+- On the show, the Critic stage shows "Human work · “title”" with the work
+  above its thoughts and score, says its line, then returns to what it showed
+  before. The instruments and the run's best leave it out. The studio's Critic
+  panel gets a record with the work, the score, feedback, thoughts and analysis.
+- The critique is stored on the work (`POST /works/<id>/critique`). One
+  without a readable score is not stored, so the work is judged again later.
+- Keep in mind: a machine final reached the archive only after this same
+  Critic scored it 95 or more, a human work is one try. The archive shows both
+  scores, next to the votes; they are not a fair contest.
+
+### Vote (`vote.html`)
 
 - One human and one machine work on the same prompt, only for prompts that
   have both. The pair whose works have the fewest votes comes first, never the
@@ -587,16 +617,27 @@ stopped run's final is a best-of; the stations say so.
 - First "Which feels more creative to you? A / Equal / B", then "Which one
   is from the AI? A / Don't know / B", then the reveal: Human or AI under each,
   for the machine with its attempt count and how the final was chosen.
-- The vote is saved at the reveal. Skip takes a new pair without a vote.
-- Idle: 90 s on a question, 30 s on the reveal, then a new pair (and English).
+- The vote is saved at the reveal. The reveal then shows where the voter
+  stands: so far n votes, human, AI and equal shares, and how many recognised
+  the AI (`countVoteTotals` in `shared.js`, the archive's numbers; the pilot's,
+  labelled, while the exhibition has no votes). Next pair takes another one,
+  Skip takes a new pair without a vote.
+- Idle: 90 s on a question, 30 s on the reveal, then home.
 
-### Archive (`archive.html`)
+### Archive wall (`archive.html`)
+
+- It scrolls down on its own (`WALL_PIXELS_PER_SECOND`), rests
+  `WALL_REST_MS` at the top and the bottom, jumps back up and switches
+  between English and German for the next pass. With reduced motion it pages
+  down a screen at a time. `#admin` and `#selfcheck` do not scroll.
 
 - **Numbers wall:** which side people found more creative (human, AI, equal)
   and how often a guess recognised the AI, each with its count.
 - **Gallery** by category and prompt. Within a prompt, works are ranked by
   their share of votes won, once they have `MIN_VOTES_FOR_RANK` (3) votes;
-  "equal" counts as half a win. Each work shows title, origin and votes.
+  "equal" counts as half a win. Each work shows title, origin, the Critic's
+  score (a human work's own critique, a machine final's last score; older
+  machine works have none) and votes.
 - Refreshes every 10 s. `archive.html#admin` adds **Hide** / **Show again** per
   work. Hidden works leave the gallery, the voting and the numbers; their file
   stays.
@@ -614,6 +655,7 @@ stopped run's final is a best-of; the stations say so.
 | `POST /works` | Adds a work; checks author, title, prompt id, language and shapes. |
 | `GET /votes`, `POST /votes` | All votes; adds one. |
 | `POST /works/<id>/hide` | `{ "isHidden": true }` hides a work, `false` shows it again. |
+| `POST /works/<id>/critique` | Stores the Critic's critique on a human work. |
 
 A work:
 
@@ -633,8 +675,13 @@ A work:
 ```
 
 A machine work has no `durationSeconds` or `editCount` but
-`run: { startedAt, attemptCount, selection, models }`. Its title may be
-longer, since the Maker's title is not corrected.
+`run: { startedAt, attemptCount, selection, finalScore, models }`. Its title
+may be longer, since the Maker's title is not corrected.
+
+A human work gets `critique` once the Critic has judged it: `promptScore`,
+`compositionScore`, `feelScore` with their reasons, `feedback`, `analysis`,
+`thoughts`, `say`, `language`, `model`, and what shaped it, as a run keeps
+it: the filled `criticPrompt` and `settings`.
 
 A vote: `id`, `createdAt`, `workIds` (A, B in the order shown), `creative`
 (`"a"`, `"b"` or `"equal"`), `guess` (`"a"`, `"b"` or `"unknown"`),
@@ -763,9 +810,10 @@ tables for anything with columns.
 | **final** | The draft that counts, with `selection` saying how it was chosen. | result, best, output |
 | **run** | One pass of the loop for one prompt, saved as JSON. | session, job, experiment |
 | **author** | `"human"` or `"machine"`: who made a work. | origin, source |
-| **work** | One finished composition in the archive: a person's from the design station or a run's final. | entry, submission, piece |
-| **station** | A page for visitors: design station, voting station, archive. | kiosk, terminal |
-| **pair** | One human and one machine work on the same prompt, shown at the voting station. | match, duel |
+| **work** | One finished composition in the archive: a person's drawn at the station or a run's final. | entry, submission, piece |
+| **station** | The visitors' iPad: a home with Draw and Vote (`station.html`, `draw.html`, `vote.html`). | kiosk, terminal |
+| **archive wall** | The archive on a screen nobody touches, scrolling on its own. | gallery, kiosk |
+| **pair** | One human and one machine work on the same prompt, shown at Vote. | match, duel |
 | **vote** | One visitor's answers on a pair: `creative` and `guess`. | rating |
 | **pilot** | Works and votes from before `PILOT_UNTIL`; counted apart. | test data, beta |
 | **memory** | What the page keeps across runs: `approaches` and `judgements`. | history, knowledge |
