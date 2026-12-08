@@ -109,9 +109,6 @@
         font: 500 1.05rem var(--sans);
         color: var(--ink);
       }
-      .work-critic {
-        color: var(--accent);
-      }
       .work-rank {
         font-weight: 700;
       }
@@ -162,7 +159,7 @@
           pilot: "Pilot, before the exhibition",
           pilotTag: "pilot",
           won: "won {share} of {n} votes",
-          critic: "Critic: {n}",
+          takenForAi: "taken for the AI in {share} of {n} guesses",
           fewVotes: "{n} of {min} votes needed for a rank",
           reached: "{n} attempts, the Critic scored it 95 or more",
           bestOf: "{n} attempts, the best one, stopped by hand",
@@ -185,7 +182,7 @@
           pilot: "Pilot, vor der Ausstellung",
           pilotTag: "Pilot",
           won: "gewann {share} von {n} Stimmen",
-          critic: "Critic: {n}",
+          takenForAi: "für die KI gehalten in {share} von {n} Tipps",
           fewVotes: "{n} von {min} Stimmen für einen Rang",
           reached: "{n} Versuche, der Critic gab 95 oder mehr",
           bestOf: "{n} Versuche, der beste, von Hand gestoppt",
@@ -215,10 +212,15 @@
         const stats = new Map();
         for (const vote of votes) {
           vote.workIds.forEach((workId, index) => {
-            const entry = stats.get(workId) ?? { voteCount: 0, wins: 0 };
+            const entry = stats.get(workId) ?? { voteCount: 0, wins: 0, guessCount: 0, aiGuessCount: 0 };
+            const letter = ["a", "b"][index];
             entry.voteCount += 1;
             if (vote.creative === "equal") entry.wins += 0.5;
-            else if (vote.creative === ["a", "b"][index]) entry.wins += 1;
+            else if (vote.creative === letter) entry.wins += 1;
+            if (vote.guess !== "unknown") {
+              entry.guessCount += 1;
+              if (vote.guess === letter) entry.aiGuessCount += 1;
+            }
             stats.set(workId, entry);
           });
         }
@@ -327,14 +329,14 @@
         image.src = getWorkUrl(work);
         image.alt = "";
         appendElement(card, "span", work.title, "work-title");
-        appendElement(card, "span", describeOrigin(work));
-        // The Critic's score, the same judge for both: a human work's own critique,
-        // a machine final's last score.
-        const criticScore = work.critique?.promptScore ?? work.run?.finalScore;
-        if (Number.isFinite(criticScore)) {
-          appendElement(card, "span", getLabel("critic", { n: criticScore }), "work-critic");
+        // Who made it, and the Critic's score (finals all scored 95 or more), would spoil
+        // the vote's "which one is from the AI?": the wall shows what people guessed instead.
+        if (isAdmin) appendElement(card, "span", describeOrigin(work));
+        const entry = stats.get(work.id) ?? { voteCount: 0, wins: 0, guessCount: 0, aiGuessCount: 0 };
+        if (entry.guessCount > 0) {
+          const share = formatShare(entry.aiGuessCount, entry.guessCount);
+          appendElement(card, "span", getLabel("takenForAi", { share, n: entry.guessCount }));
         }
-        const entry = stats.get(work.id) ?? { voteCount: 0, wins: 0 };
         if (entry.voteCount >= MIN_VOTES_FOR_RANK) {
           const share = formatShare(entry.wins, entry.voteCount);
           appendElement(card, "span", `${rank}. ${getLabel("won", { share, n: entry.voteCount })}`, "work-rank");
@@ -451,6 +453,7 @@
           ["preference follows A/B order", counts.human === 1 && counts.machine === 1 && counts.equal === 1],
           ["guesses count the AI pick", counts.correct === 2 && counts.guessCount === 2 && counts.unknown === 1],
           ["equal is half a win", stats.get("h").wins === 1.5 && stats.get("m").wins === 1.5],
+          ["guesses per work", stats.get("m").aiGuessCount === 2 && stats.get("h").guessCount === 2],
           ["unranked works come last", ranked[2].id === "n"],
         ];
         const failed = checks.find(([, isPassed]) => !isPassed);

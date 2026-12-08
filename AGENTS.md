@@ -55,7 +55,7 @@ wins over the default: use "Reset config" to get the default back.
 | `agents/critic.md` | System prompt of the Critic. |
 | `assets/SpaceGrotesk-*.ttf` | Page font: Regular, Medium, Bold (SIL OFL, see `assets/OFL.txt`). |
 | `assets/IBMPlexMono-*.ttf` | Mono font for labels, numbers, thoughts: Regular, Medium (SIL OFL, see `assets/OFL-IBMPlexMono.txt`). |
-| `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`) and stores works and votes in `data/`. Python standard library only. |
+| `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`), passes the station's Critic call to Ollama (`/critic`) and stores works and votes in `data/`. Python standard library only. |
 | `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
 
@@ -578,7 +578,7 @@ The studio's **Open station…** opens either in a new tab.
   Start drawing to Save) and `editCount` (every gesture, button and undo).
 - Idle: 3 min without a touch while drawing or titling discards the work and
   goes home; 90 s on the start screen, the prompt list or the end screen goes
-  home. Close on the end screen goes home. Home stands only before drawing
+  home (not while the Critic works). Close on the end screen goes home. Home stands only before drawing
   starts, so a tap never throws a work away.
 
 ### Machine works
@@ -588,25 +588,28 @@ For an older run: Load run, then **Add final to archive**. The server keeps
 one work per run (`run.startedAt`), so sending one twice is harmless. A
 stopped run's final is a best-of; the stations say so.
 
-### The Critic judges human works
+### The Critic on request
 
-- Between runs the studio asks `/works` every `HUMAN_CRITIQUE_POLL_MS` (20 s)
-  for human works without a critique and lets the Critic judge them, one at a
-  time, exactly as it judges the Maker: only the rendered image and the
-  prompt, never that a person made it, plus people's earlier judgements as
-  text. So human and machine scores come from the same judge.
-- A run is never interrupted. While a run, replay or timelapse goes on, it
-  waits; a run started meanwhile (Run, or the loop after its pause) waits for
-  the work being judged, then starts.
-- On the show, the Critic stage shows "Human work · “title”" with the work
-  above its thoughts and score, says its line, then returns to what it showed
-  before. The instruments and the run's best leave it out. The studio's Critic
-  panel gets a record with the work, the score, feedback, thoughts and analysis.
-- The critique is stored on the work (`POST /works/<id>/critique`). One
-  without a readable score is not stored, so the work is judged again later.
-- Keep in mind: a machine final reached the archive only after this same
-  Critic scored it 95 or more, a human work is one try. The archive shows both
-  scores, next to the votes; they are not a fair contest.
+- After saving, the end screen offers **Hear the Critic**. Only if the visitor
+  asks, the Critic judges the work exactly as it judges the Maker: only the
+  rendered image and the prompt, never that a person made it. People's earlier
+  judgements stay in the studio's browser, so the station's Critic does not
+  get them.
+- The iPad cannot reach Ollama on the Mac, so Draw calls `POST /critic` and
+  `server.py` passes the call on to the local Ollama (`OLLAMA_URL`), never to
+  an address from the request. The model is `STATION_CRITIC` in `draw.html`,
+  the studio's default Critic: keep the two in step. A Claude Critic is not
+  offered here, since the API key stays in the studio's browser.
+- Its key thoughts type in, then the score, composition and feel, and its
+  `say` (or the feedback), spoken with a browser voice of the station's
+  language. Idle waits while the Critic works.
+- Ollama answers one call after another, so a run in the studio slows down
+  while the station's Critic works. The studio and the show do not change.
+- The critique is stored on the work (`POST /works/<id>/critique`), with the
+  filled prompt and settings. Without a readable score nothing is stored.
+- Keep in mind: a machine final reached the archive only after the Critic
+  scored it 95 or more, a human work is one try. The scores are not a fair
+  contest, and the archive does not show them.
 
 ### Vote (`vote.html`)
 
@@ -635,9 +638,10 @@ stopped run's final is a best-of; the stations say so.
   and how often a guess recognised the AI, each with its count.
 - **Gallery** by category and prompt. Within a prompt, works are ranked by
   their share of votes won, once they have `MIN_VOTES_FOR_RANK` (3) votes;
-  "equal" counts as half a win. Each work shows title, origin, the Critic's
-  score (a human work's own critique, a machine final's last score; older
-  machine works have none) and votes.
+  "equal" counts as half a win. Each work shows title, votes and how often a
+  guess took it for the AI. Never who made it, nor the Critic's score (every
+  final scored 95 or more): either would spoil Vote's "which one is from the
+  AI?". `#admin` shows the origin.
 - Refreshes every 10 s. `archive.html#admin` adds **Hide** / **Show again** per
   work. Hidden works leave the gallery, the voting and the numbers; their file
   stays.
@@ -656,6 +660,7 @@ stopped run's final is a best-of; the stations say so.
 | `GET /votes`, `POST /votes` | All votes; adds one. |
 | `POST /works/<id>/hide` | `{ "isHidden": true }` hides a work, `false` shows it again. |
 | `POST /works/<id>/critique` | Stores the Critic's critique on a human work. |
+| `POST /critic` | Passes the station's Critic call on to the local Ollama and streams its answer back. |
 
 A work:
 
@@ -678,7 +683,7 @@ A machine work has no `durationSeconds` or `editCount` but
 `run: { startedAt, attemptCount, selection, finalScore, models }`. Its title
 may be longer, since the Maker's title is not corrected.
 
-A human work gets `critique` once the Critic has judged it: `promptScore`,
+A human work gets `critique` once its visitor has heard the Critic: `promptScore`,
 `compositionScore`, `feelScore` with their reasons, `feedback`, `analysis`,
 `thoughts`, `say`, `language`, `model`, and what shaped it, as a run keeps
 it: the filled `criticPrompt` and `settings`.

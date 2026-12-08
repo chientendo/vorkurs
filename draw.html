@@ -167,6 +167,33 @@
         width: auto;
         height: 45dvh;
       }
+      /* The Critic, if the visitor asks: thoughts type in, then the score and its line. */
+      .critic-block {
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--line);
+      }
+      .critic-block[hidden] {
+        display: none;
+      }
+      .critic-thought {
+        font: 1.1rem/1.45 var(--mono);
+        color: var(--secondary);
+        white-space: pre-line;
+      }
+      .critic-score {
+        font: 500 5rem/1 var(--sans);
+      }
+      .critic-subscores {
+        font: 0.9rem var(--mono);
+        color: var(--muted);
+      }
+      .critic-say {
+        font-size: 1.4rem;
+        line-height: 1.35;
+      }
       .title-form {
         display: flex;
         flex-direction: column;
@@ -292,8 +319,16 @@
       <p><span data-label="thanks"></span> <span data-label="inArchive"></span></p>
       <p data-label="machineNext"></p>
       <div class="button-row">
+        <button id="criticButton" class="is-primary" type="button" data-label="hearCritic"></button>
         <button id="closeButton" type="button" data-label="close"></button>
       </div>
+      <section id="criticBlock" class="critic-block" hidden>
+        <p class="muted" data-label="criticLabel"></p>
+        <p id="criticThoughtText" class="critic-thought"></p>
+        <p id="criticScoreText" class="critic-score"></p>
+        <p id="criticSubscoresText" class="critic-subscores"></p>
+        <p id="criticSayText" class="critic-say"></p>
+      </section>
     </main>
 
     <script src="shared.js"></script>
@@ -330,6 +365,13 @@
           machineNext: "The machine works on the same prompt next. Watch it on the screens.",
           close: "Close",
           home: "Home",
+          hearCritic: "Hear the Critic",
+          criticLabel: "The Critic · it sees only your work and the prompt",
+          composition: "Composition",
+          feel: "Feel",
+          criticLooking: "The Critic is looking …",
+          criticUnavailable: "The Critic cannot answer right now.",
+          criticUnreadable: "The Critic's answer could not be read.",
         },
         de: {
           yourPrompt: "Deine Aufgabe",
@@ -360,12 +402,26 @@
           machineNext: "Die Maschine arbeitet als Nächstes an derselben Aufgabe. Schau ihr auf den Bildschirmen zu.",
           close: "Schließen",
           home: "Start",
+          hearCritic: "Den Kritiker hören",
+          criticLabel: "Der Kritiker · er sieht nur dein Werk und die Aufgabe",
+          composition: "Komposition",
+          feel: "Wirkung",
+          criticLooking: "Der Kritiker schaut …",
+          criticUnavailable: "Der Kritiker kann gerade nicht antworten.",
+          criticUnreadable: "Die Antwort des Kritikers war nicht lesbar.",
         },
       };
 
-      // Without a touch for this long, the station starts over for the next visitor.
       // Without a touch for this long, the station goes home and the work is discarded.
       const IDLE_MS = { start: 90_000, choose: 90_000, draw: 180_000, title: 180_000, end: 90_000 };
+      // The station's Critic: the studio's default Critic, called through server.py,
+      // since the iPad cannot reach Ollama. Keep it in step with DEFAULT_AGENT_CONFIG.
+      const STATION_CRITIC = {
+        model: "qwen3-vl:8b-instruct",
+        reasoningEffort: "none",
+        temperature: 0,
+        maxTokens: 4000,
+      };
       // Grey room around the paper, in canvas units, to reach shapes past its edge.
       const EDGE = 400;
       const NEW_SHAPE_WIDTH = 800;
@@ -403,6 +459,10 @@
       let drawingStartedAt = 0;
       let drag = null;
       let idleTimer = 0;
+      // The saved work's id, for its critique; while the Critic speaks, the station waits.
+      let savedWorkId = null;
+      let savedShapes = [];
+      let isCritiquing = false;
 
       // ---------- Geometry ----------
 
@@ -701,6 +761,7 @@
 
       function restartIdleTimer() {
         clearTimeout(idleTimer);
+        if (isCritiquing) return;
         if (IDLE_MS[currentScreen]) idleTimer = setTimeout(goStationHome, IDLE_MS[currentScreen]);
       }
 
@@ -789,6 +850,10 @@
             }),
           });
           if (!response.ok) throw new Error(`server answered ${response.status}`);
+          savedWorkId = (await response.json()).id;
+          savedShapes = shapes;
+          criticButton.hidden = false;
+          criticBlock.hidden = true;
           endImage.src = getWorkUrl();
           endTitleText.textContent = titleInput.value.trim();
           titleInput.value = "";
@@ -798,6 +863,122 @@
           console.error(error);
         }
         showWordCount();
+      }
+
+      // ---------- The Critic ----------
+
+      // Blind as in the studio: only the image and the prompt, never that a person made it.
+      async function hearCritic() {
+        criticButton.hidden = true;
+        criticBlock.hidden = false;
+        for (const element of [criticScoreText, criticSubscoresText, criticSayText]) {
+          element.textContent = "";
+        }
+        criticThoughtText.textContent = getLabel("criticLooking");
+        isCritiquing = true;
+        restartIdleTimer();
+        const workId = savedWorkId;
+        const critiqueLanguage = language;
+        try {
+          const settings = {
+            SCORE_THRESHOLD,
+            CRITIC_IMAGE_HEIGHT,
+            OUTPUT_LANGUAGE: LANGUAGES[critiqueLanguage],
+            critic: STATION_CRITIC,
+          };
+          const promptResponse = await fetch("agents/critic.md", { cache: "no-store" });
+          if (!promptResponse.ok) throw new Error("agents/critic.md not loaded");
+          const criticPrompt = (await promptResponse.text()).replace(
+            /\{\{(\w+)\}\}/g,
+            (placeholder, name) => (name in settings ? String(settings[name]) : placeholder),
+          );
+          const imageBase64 = await renderPngBase64(renderSvg(savedShapes));
+          let shownThought = "";
+          const answer = await postModel(
+            "/critic",
+            {},
+            {
+              model: STATION_CRITIC.model,
+              max_tokens: STATION_CRITIC.maxTokens,
+              temperature: STATION_CRITIC.temperature,
+              reasoning_effort: STATION_CRITIC.reasoningEffort,
+              messages: [
+                { role: "system", content: criticPrompt },
+                {
+                  role: "user",
+                  content: [
+                    { type: "image_url", image_url: { url: `data:image/png;base64,${imageBase64}` } },
+                    { type: "text", text: `Prompt: ${prompt[critiqueLanguage]}` },
+                  ],
+                },
+              ],
+            },
+            (partialText) => {
+              // The newest key thought types in; the rest of the answer stays out of sight.
+              const thought = getKeyThoughts(partialText).split("\n").at(-1);
+              if (thought && thought !== shownThought) {
+                shownThought = thought;
+                typeText(criticThoughtText, thought);
+              }
+            },
+            (event) => ({
+              text: event.choices?.[0]?.delta?.content ?? "",
+              thinking: "",
+              isCutOff: event.choices?.[0]?.finish_reason === "length",
+            }),
+          );
+          const critique = readCritique(answer.text);
+          if (!Number.isFinite(critique.promptScore)) {
+            criticThoughtText.textContent = getLabel("criticUnreadable");
+            criticButton.hidden = false;
+            return;
+          }
+          criticThoughtText.textContent = "";
+          criticScoreText.textContent = String(critique.promptScore);
+          criticSubscoresText.textContent = `${getLabel("composition")} ${critique.compositionScore} · ${getLabel("feel")} ${critique.feelScore}`;
+          criticSayText.textContent = critique.say || critique.feedback;
+          // Stored on the work, as a run keeps a critique: what shaped it goes along.
+          fetch(`/works/${workId}/critique`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...critique,
+              language: critiqueLanguage,
+              model: STATION_CRITIC.model,
+              criticPrompt,
+              settings,
+            }),
+          }).catch((error) => console.error(error));
+          await sayAloud(critique.say || critique.feedback, critiqueLanguage);
+        } catch (error) {
+          criticThoughtText.textContent = getLabel("criticUnavailable");
+          console.error(error);
+          criticButton.hidden = false;
+        } finally {
+          isCritiquing = false;
+          restartIdleTimer();
+        }
+      }
+
+      // The browser's voices, as in the studio: a Premium or Enhanced one of the language if there is one.
+      function sayAloud(text, lineLanguage) {
+        if (!text || !("speechSynthesis" in window)) return Promise.resolve();
+        const voices = speechSynthesis
+          .getVoices()
+          .filter((voice) => voice.lang.startsWith(lineLanguage));
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lineLanguage === "de" ? "de-DE" : "en-US";
+        utterance.voice =
+          voices.find((voice) => /premium/i.test(voice.name)) ??
+          voices.find((voice) => /enhanced|erweitert/i.test(voice.name)) ??
+          voices[0] ??
+          null;
+        return new Promise((resolve) => {
+          utterance.addEventListener("end", resolve);
+          utterance.addEventListener("error", resolve);
+          speechSynthesis.cancel();
+          speechSynthesis.speak(utterance);
+        });
       }
 
       // ---------- Self-check ----------
@@ -903,7 +1084,11 @@
       });
       titleInput.addEventListener("input", showWordCount);
       titleForm.addEventListener("submit", saveWork);
-      closeButton.addEventListener("click", goStationHome);
+      closeButton.addEventListener("click", () => {
+        window.speechSynthesis?.cancel();
+        goStationHome();
+      });
+      criticButton.addEventListener("click", hearCritic);
       // Home only before drawing starts, so a tap never throws away a work.
       homeButton.addEventListener("click", goStationHome);
       editorSvg.addEventListener("pointerdown", startDrag);

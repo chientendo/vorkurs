@@ -34,9 +34,9 @@ Self-check: <http://localhost:8080/#selfcheck>
 
 For visitors, from the same server: `station.html`, one iPad with Draw (people
 draw a work) and Vote (human against machine: which is more creative, which is
-the AI), and `archive.html`, a wall with all works and the numbers. Between
-runs the Critic also judges the human works. Works and votes are stored in
-`data/`, outside git.
+the AI), and `archive.html`, a wall with all works and the numbers. After
+drawing, a visitor can hear the Critic judge their work. Works and votes are
+stored in `data/`, outside git.
 
 `AGENTS.md` is the full documentation: the loop, the composition format, the
 model config, the vocabulary and the decisions behind them.

@@ -3,7 +3,8 @@
 Standard library only.
 
 The station's Draw (and the older #choose page) posts a prompt id to /next-prompt;
-the studio asks for it every few seconds. Works (human and machine) and votes
+the studio asks for it every few seconds. /critic passes the station's Critic
+call on to the local Ollama. Works (human and machine) and votes
 are stored as one JSON file each in data/, which stays out of git.
 Run from this folder: python3 server.py
 """
@@ -14,6 +15,8 @@ import math
 import re
 import secrets
 import socket
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,6 +29,8 @@ PILOT_UNTIL = "2026-12-12T00:00:00+00:00"
 MAX_TITLE_WORDS = 5
 MAX_SHAPES = 1000
 KINDS = {"circle", "square", "triangle"}
+# The station's Critic: the iPad cannot reach Ollama on the Mac, so the server passes its call on.
+OLLAMA_URL = "http://localhost:11434/v1/chat/completions"
 
 # The newest choice; the number lets the studio tell a new choice from an old one.
 choice = {"number": 0, "promptId": None}
@@ -183,11 +188,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.post_hide(self.path.split("/")[2], body)
         elif re.fullmatch(r"/works/[0-9A-Za-z-]{1,60}/critique", self.path):
             self.post_critique(self.path.split("/")[2], body)
+        elif self.path == "/critic":
+            self.post_critic(body)
         else:
             self.send_error(404)
 
     def read_body(self):
-        length = min(int(self.headers.get("Content-Length", 0)), 500_000)
+        # The station's Critic call carries the work as a PNG.
+        length = min(int(self.headers.get("Content-Length", 0)), 2_000_000)
         try:
             body = json.loads(self.rfile.read(length))
         except ValueError:
@@ -268,6 +276,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         work["critique"] = critique
         save(WORKS_FOLDER, work)
         self.send_json(work)
+
+    # Only to the local Ollama, never to an address from the request; the answer streams through.
+    def post_critic(self, body):
+        request = urllib.request.Request(
+            OLLAMA_URL,
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            answer = urllib.request.urlopen(request, timeout=300)
+        except (urllib.error.URLError, OSError) as error:
+            self.send_error(502, f"Ollama: {error}")
+            return
+        with answer:
+            self.send_response(answer.status)
+            self.send_header("Content-Type", answer.headers.get("Content-Type", "text/event-stream"))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            while chunk := answer.read1(4096):
+                self.wfile.write(chunk)
+                self.wfile.flush()
 
     def log_request(self, code="-", size="-"):
         # The studio asks every 3 s and the stations every few; logging that would bury the rest.

@@ -14,6 +14,11 @@ const MAX_SKEW = 60;
 // An equilateral triangle's height is its width times this.
 const EQUILATERAL_RATIO = 0.866;
 const MAX_TITLE_WORDS = 5;
+// The Critic: a run ends at this score; the image it judges has this height.
+const SCORE_THRESHOLD = 95;
+const CRITIC_IMAGE_HEIGHT = 1024;
+// The agents write in the language chosen in Settings (the station: its own).
+const LANGUAGES = { en: "English", de: "German" };
 
 // Prompt pool from the concept (Notion, V4); de is the original.
 const PROMPT_POOL = [
@@ -194,6 +199,12 @@ async function renderCanvas(svgText, height) {
   return canvas;
 }
 
+// What the Critic sees: the work as a PNG, without the data: prefix.
+async function renderPngBase64(svgText) {
+  const canvas = await renderCanvas(svgText, CRITIC_IMAGE_HEIGHT);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
 // Show and #choose only: every prompt starts the same way, so the label drops it.
 function getPromptLabel(text) {
   const label = text.replace(/^(Visualize|Visualisiere) /, "").replace(/\.$/, "");
@@ -352,4 +363,111 @@ function getStationLanguage() {
 // Idle or done: back to the home of the station, in English for the next visitor.
 function goStationHome() {
   location.href = "station.html";
+}
+
+// ---------- Model answers: the studio and the station's Critic ----------
+
+function extractJson(text) {
+  const candidates = [
+    text,
+    text.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1],
+    text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1),
+  ];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      // try the next candidate
+    }
+  }
+  return null;
+}
+
+// Every answer is streamed, so the status line can show progress.
+// readEvent turns one provider event into { text, thinking, isCutOff }.
+async function postModel(url, headers, body, onProgress, readEvent) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify({ ...body, stream: true }),
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`HTTP ${response.status} from ${url}: ${errorText.slice(0, 500)}`);
+  }
+
+  // Server-sent events: one "data: {json}" line per piece of text.
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  let fullText = "";
+  let thinkingCount = 0;
+  let isCutOff = false;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+      if (!data || data === "[DONE]") continue;
+      const piece = readEvent(JSON.parse(data));
+      fullText += piece.text;
+      thinkingCount += piece.thinking.length;
+      isCutOff ||= piece.isCutOff;
+      onProgress(fullText, thinkingCount);
+    }
+  }
+  return { text: fullText, thinkingCount, isCutOff };
+}
+
+// Agents think aloud before their JSON block.
+function getThoughts(text) {
+  const end = text.search(/```|\{/);
+  return (end === -1 ? text : text.slice(0, end)).trim();
+}
+
+// For display only: the key marker goes, the run log keeps it.
+function formatThoughts(text) {
+  return text.replace(/^\* /gm, "");
+}
+
+// Key thoughts are marked with "* "; the run log keeps every line.
+function getKeyThoughts(text) {
+  const lines = getThoughts(text)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const keyLines = lines
+    .filter((line) => line.startsWith("* "))
+    .map((line) => line.slice(2).trim());
+  if (keyLines.length > 0) return keyLines.join("\n");
+  return (lines[0] ?? "").replace(/^[-*]\s*/, "");
+}
+
+// Two sub-scores from the Critic; the code, not the model, computes promptScore.
+function readCritique(critiqueText) {
+  const critique = extractJson(critiqueText);
+  const compositionScore = Number(critique?.compositionScore);
+  const feelScore = Number(critique?.feelScore);
+  return {
+    rawText: critiqueText,
+    thoughts: getThoughts(critiqueText),
+    analysis: critique?.analysis ?? "",
+    compositionScore,
+    compositionReason: critique?.compositionReason ?? "",
+    feelScore,
+    feelReason: critique?.feelReason ?? "",
+    feedback: critique?.feedback ?? "",
+    say: typeof critique?.say === "string" ? critique.say : "",
+    promptScore: computePromptScore(compositionScore, feelScore),
+    promptScoreSource: "computed: mean of compositionScore and feelScore",
+  };
+}
+
+function computePromptScore(compositionScore, feelScore) {
+  return Number.isFinite(compositionScore) && Number.isFinite(feelScore)
+    ? Math.round((compositionScore + feelScore) / 2)
+    : NaN;
 }
