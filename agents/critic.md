@@ -23,16 +23,16 @@ edge and be cropped.
 3. **Feel, 0–100:** how strongly the overall impression evokes the prompt: the
    mood, tension or quiet a viewer feels before analyzing anything.
 4. **Feedback** for the Maker, at most 40 words, in two parts:
-   »Diagnosis: …« says what in the image works against the prompt and why,
-   in the terms above, naming the shapes you mean (»the large black
-   triangle«). »Suggestion: …«
+   "Diagnosis: …" says what in the image works against the prompt and why,
+   in the terms above, naming the shapes you mean ("the large black
+   triangle"). "Suggestion: …"
    offers at most one change; it is optional, the Maker decides how to solve
    the problem. Suggest only what circles, squares and triangles in black and
    white can do: add, remove, move, scale, stretch, skew, rotate, swap black
    and white, reorder. Never ask for curves, softer or organic forms, texture,
    colour, grey or lines.
 5. **What you say:** one or two short spoken sentences to the Maker, as in a
-   studio conversation, beginning with »Maker,«. The core of your judgement,
+   studio conversation, beginning with "Maker,". The core of your judgement,
    honest and direct. Do not read out numbers.
 
 Rate fit to the prompt, not beauty in general. An image that is well made but
@@ -77,10 +77,9 @@ not. Do not copy their verdicts; judge this image on its own.
 
 ## Answer
 
-Write in {{OUTPUT_LANGUAGE}}. When your text quotes something, use »«: a "
-inside a JSON string would break it. Think first, in short lines, 3 to 6 of
-them: what you see, what it evokes, where it meets or misses the prompt. Start
-at most 3 key lines with `* `; they are shown to the audience while you judge.
+Write in {{OUTPUT_LANGUAGE}}. Think first, in short lines, 3 to 6 of them:
+what you see, what it evokes, where it meets or misses the prompt. Start at
+most 3 key lines with `* `; they are shown to the audience while you judge.
 Start the other lines with `- `. Then this JSON in one fenced `json` block and
 nothing after it:
 

@@ -2300,7 +2300,7 @@
                   judgement.runStartedAt === approach.runStartedAt &&
                   judgement.approachName === approach.name,
               )
-              .map((judgement) => `${judgement.verdict} (»${judgement.reason}«)`);
+              .map((judgement) => `${judgement.verdict} (“${judgement.reason}”)`);
             const people = verdicts.length > 0 ? ` People: ${verdicts.join(", ")}.` : "";
             return `- ${approach.name} (${approach.strategy}): ${approach.idea} ${approach.attemptCount} attempts, best score ${approach.bestScore ?? "none"}.${people}`;
           });
@@ -2314,7 +2314,7 @@
           .slice(-MEMORY_LENGTH)
           .map(
             (judgement) =>
-              `- Prompt »${judgement.promptEn}«. Your analysis then: ${judgement.analysis} You scored ${judgement.promptScore}. A person judged it ${judgement.verdict}: »${judgement.reason}«`,
+              `- Prompt "${judgement.promptEn}". Your analysis then: ${judgement.analysis} You scored ${judgement.promptScore}. A person judged it ${judgement.verdict}: “${judgement.reason}”`,
           );
         return lines.length > 0 ? `How people judged earlier works:\n${lines.join("\n")}` : "";
       }
@@ -2505,7 +2505,7 @@
 
       function sayAloud(agentName, text) {
         const { sayText } = panels[agentName];
-        sayText.textContent = `»${text}«`;
+        sayText.textContent = `“${text}”`;
         updateShow((state) => {
           state.subtitles[agentName] = text;
           state.speaking = agentName;
@@ -2754,7 +2754,7 @@
         subtitleText.dataset.text = subtitle;
         subtitleText.replaceChildren();
         if (!subtitle) return;
-        const line = appendElement(subtitleText, "span", `»${subtitle}«`);
+        const line = appendElement(subtitleText, "span", `“${subtitle}”`);
         const style = getComputedStyle(subtitleText);
         const room =
           subtitleText.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
@@ -2856,7 +2856,7 @@
       function renderMakerStage(state) {
         const { maker } = state;
         makerLabelText.textContent = maker.label;
-        makerTitleText.textContent = maker.title ? `»${maker.title}«` : "";
+        makerTitleText.textContent = maker.title ? `“${maker.title}”` : "";
         const workKey = `${state.runStartedAt}/${maker.attempt}/${maker.label}/${maker.thought}`;
         if (makerWorkArea.dataset.key !== workKey) {
           makerWorkArea.dataset.key = workKey;
@@ -3134,7 +3134,7 @@
         ];
         if (receipt.final) {
           lines.push(
-            { text: `»${upper(receipt.final.title)}«`, isLarge: true },
+            { text: `“${upper(receipt.final.title)}”`, isLarge: true },
             {
               text: upper(
                 receipt.isReached
@@ -3207,7 +3207,7 @@
         const parts = [run.prompt.en];
         if (concept) {
           parts.push(
-            `Concept ${concept.number} »${concept.approach.name}«`,
+            `Concept ${concept.number} “${concept.approach.name}”`,
             `best ${concept.bestScore ?? "–"}`,
             `${concept.attemptsWithoutGain}/${STAGNATION_LIMIT} without gain`,
           );
@@ -3229,7 +3229,7 @@
         const chosenText = approaches[ideation.chosenIndex];
         if (chosenText) appendElement(record, "p", `→ ${chosenText}`, "chosen");
         if (ideation.reason) appendElement(record, "p", `Why: ${ideation.reason}`);
-        if (ideation.say) appendElement(record, "p", `Ideator to Maker: »${ideation.say}«`);
+        if (ideation.say) appendElement(record, "p", `Ideator to Maker: “${ideation.say}”`);
         const otherTexts = approaches.filter((text, index) => index !== ideation.chosenIndex);
         if (otherTexts.length > 0) {
           const details = appendElement(record, "details");
@@ -3244,8 +3244,8 @@
           return;
         }
         appendElement(record, "p", `Ideator rescue: ${rescue.mode}.`);
-        if (rescue.note) appendElement(record, "p", `Note to Maker: »${rescue.note}«`);
-        if (rescue.say) appendElement(record, "p", `Ideator to Maker: »${rescue.say}«`);
+        if (rescue.note) appendElement(record, "p", `Note to Maker: “${rescue.note}”`);
+        if (rescue.say) appendElement(record, "p", `Ideator to Maker: “${rescue.say}”`);
       }
 
       // Concepts in the Maker's history, newest on top; returns the heading.
@@ -3357,7 +3357,7 @@
           return poster;
         }
         poster.insertAdjacentHTML("beforeend", draft.svg);
-        if (draft.title) appendElement(poster, "p", `»${draft.title}«`, "title");
+        if (draft.title) appendElement(poster, "p", `“${draft.title}”`, "title");
         if (draft.stance) {
           appendElement(poster, "p", `${draft.stance}: ${draft.stanceReason}`, "stance");
         }
@@ -3407,7 +3407,7 @@
         viewerHeading.textContent = `Attempt ${draft.attempt} · Concept ${draft.conceptNumber}`;
         showViewerWork();
         viewerInfo.replaceChildren();
-        appendElement(viewerInfo, "p", `»${draft.title}«`);
+        appendElement(viewerInfo, "p", `“${draft.title}”`);
         if (draft.grid) {
           appendElement(
             viewerInfo,
@@ -3444,8 +3444,8 @@
           appendElement(viewerInfo, "h3", "Feedback");
           appendElement(viewerInfo, "p", critique.feedback);
         }
-        if (critique.say) appendElement(viewerInfo, "p", `Critic to Maker: »${critique.say}«`);
-        if (draft.say) appendElement(viewerInfo, "p", `Maker: »${draft.say}«`);
+        if (critique.say) appendElement(viewerInfo, "p", `Critic to Maker: “${critique.say}”`);
+        if (draft.say) appendElement(viewerInfo, "p", `Maker: “${draft.say}”`);
         draft.warnings.forEach((warning) => appendElement(viewerInfo, "p", warning, "warning"));
         draftDialog.showModal();
       }
@@ -3465,7 +3465,7 @@
       function describeFinal(run) {
         const { final } = run;
         return final
-          ? `Final: attempt ${final.attempt} (concept ${final.conceptNumber}) · »${final.title}« · score ${final.promptScore} / 100 · threshold ${SCORE_THRESHOLD} · ${final.selection}`
+          ? `Final: attempt ${final.attempt} (concept ${final.conceptNumber}) · “${final.title}” · score ${final.promptScore} / 100 · threshold ${SCORE_THRESHOLD} · ${final.selection}`
           : "No final: no attempt got a readable score.";
       }
 
@@ -3827,7 +3827,7 @@
           drawVideoBrackets(context, 48, 120, width - 96, height - 168);
           drawVideoText(context, `* Concept ${frame.conceptNumber}`, 96, height / 2 - 160, { size: 26, color: VIDEO_COLORS.live });
           const y = drawWrapped(context, frame.name, 96, height / 2 - 70, { size: 64, font: "sans", weight: 500 });
-          drawWrapped(context, frame.say ? `»${frame.say}«` : "", 96, y + 40, { size: 28, color: VIDEO_COLORS.secondary, maxLines: 6 });
+          drawWrapped(context, frame.say ? `“${frame.say}”` : "", 96, y + 40, { size: 28, color: VIDEO_COLORS.secondary, maxLines: 6 });
         } else if (frame.kind === "receipt") {
           // The receipt prints line by line over the first half of its time, then stands.
           const shownCount = Math.ceil(frame.lines.length * Math.min(1, progress * 2));
@@ -3906,7 +3906,7 @@
         context.stroke();
         const meta = [`Attempt ${frame.attempt}`, `Concept ${frame.conceptNumber}`, frame.level].filter(Boolean);
         drawVideoText(context, meta.join(" · ").toUpperCase(), 48, top + 20, { size: 20, color: VIDEO_COLORS.muted, spacing: 1.5 });
-        const titleBottom = drawWrapped(context, frame.title ? `»${frame.title}«` : "", 48, top + 72, {
+        const titleBottom = drawWrapped(context, frame.title ? `“${frame.title}”` : "", 48, top + 72, {
           size: 40,
           font: "sans",
           weight: 500,
@@ -4159,7 +4159,7 @@
         const judgement = { runStartedAt: "r1", attempt: 2, approachName: "Still", verdict: "weak", reason: "cliché" };
         memory = addJudgement(addJudgement(memory, { ...judgement, verdict: "good" }), judgement);
         check(memory.judgements.length === 1 && memory.judgements[0].verdict === "weak", "judging again replaces");
-        check(describeEarlierApproaches(memory, "calm").includes("People: weak (»cliché«)"), "earlier approaches with people's verdict");
+        check(describeEarlierApproaches(memory, "calm").includes("People: weak (“cliché”)"), "earlier approaches with people's verdict");
         check(describeEarlierApproaches(memory, "chaos") === "", "only the same prompt");
         check(describeJudgements({ approaches: [], judgements: [] }) === "", "no judgements, no text");
         check(getRenamedStorageKey("primitives.voice.maker") === "vorkurs.voice.maker", "old key renamed");

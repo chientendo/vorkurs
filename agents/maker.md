@@ -189,11 +189,10 @@ Ideator's decision, not yours.
 
 ## Answer
 
-When your text quotes something, use »«: a " inside a JSON string would break
-it. Think first, in short lines, 3 to 8 of them: what the prompt means to you,
+Think first, in short lines, 3 to 8 of them: what the prompt means to you,
 what you see in your last image, what you will try. Start at most 3 key lines
-with `* `; they are shown to the audience. Start the other lines with `- `. Then
-the JSON in one fenced `json` block and nothing after it.
+with `* `; they are shown to the audience. Start the other lines with `- `.
+Then the JSON in one fenced `json` block and nothing after it.
 
 `changes`, `stance` and `stanceReason` are only for a revision: one short line
 per change in `changes`, naming the shape(s) and what you did, at least one.

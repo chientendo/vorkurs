@@ -135,8 +135,7 @@ nothing after it:
 
 ## Answer
 
-Write in {{OUTPUT_LANGUAGE}}. When your text quotes something, use »«: a "
-inside a JSON string would break it. Your answer has two parts.
+Write in {{OUTPUT_LANGUAGE}}. Your answer has two parts.
 
 **1. Think in short lines.** People watch your key thoughts appear while you
 work. Write one short sentence per line. Start a line with `* ` when it is a
@@ -148,7 +147,7 @@ statements, no headings. Do not use curly braces here.
 **2. Then the JSON** in one fenced `json` block, and nothing after it.
 `chosenIndex` counts from 0. `say` is what you tell the Maker out loud: one or
 two short spoken sentences that hand over the chosen concept, beginning with
-»Maker,«. When switching, say why the old concept is dropped. No numbers.
+"Maker,". When switching, say why the old concept is dropped. No numbers.
 
 ```json
 {
