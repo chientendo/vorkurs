@@ -621,7 +621,7 @@ stopped run's final is a best-of; the stations say so.
   filled prompt and settings. Without a readable score nothing is stored.
 - Keep in mind: a machine final reached the archive only after the Critic
   scored it 95 or more, a human work is one try. The scores are not a fair
-  contest, and the archive does not show them.
+  contest. The archive does not show them; Vote's reveal does.
 
 ### Vote (`vote.html`)
 
@@ -631,7 +631,12 @@ stopped run's final is a best-of; the stations say so.
   Titles are always shown.
 - First "Which feels more creative to you? A / Equal / B", then "Which one
   is from the AI? A / Don't know / B", then the reveal: Human or AI under each,
-  for the machine with its attempt count and how the final was chosen.
+  for the machine with its attempt count and how the final was chosen, and
+  the Critic's verdict (`describeCritic`): a final's last score
+  (`run.finalScore`; older works have none, and nothing is shown), a human
+  work's score if its maker heard the Critic, otherwise "not asked for". Only
+  here, after the guess, does the Critic's score stand next to people's
+  judgement; the archive wall keeps it hidden.
 - The vote is saved at the reveal. The reveal then shows where the voter
   stands: so far n votes, human, AI and equal shares, and how many recognised
   the AI (`countVoteTotals` in `shared.js`, the archive's numbers; the pilot's,

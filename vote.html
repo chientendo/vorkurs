@@ -65,6 +65,10 @@
         font: 0.8rem/1.5 var(--mono);
         color: var(--secondary);
       }
+      .work-critic {
+        display: block;
+        color: var(--accent);
+      }
       .work-origin strong {
         display: block;
         font: 500 1.3rem var(--sans);
@@ -189,8 +193,11 @@
           human: "Human",
           machine: "AI",
           reached: "final after {n} attempts: the Critic scored it 95 or more",
+          final: "final after {n} attempts",
           bestOf: "final after {n} attempts: the best one, stopped by hand",
           drawn: "drawn at the station",
+          critic: "the Critic: {n} of 100",
+          criticNotAsked: "the Critic: not asked for",
           right: "Right.",
           wrong: "Not quite.",
           noGuess: "Now you know.",
@@ -210,8 +217,11 @@
           human: "Mensch",
           machine: "KI",
           reached: "Ergebnis nach {n} Versuchen: der Critic gab 95 oder mehr",
+          final: "Ergebnis nach {n} Versuchen",
           bestOf: "Ergebnis nach {n} Versuchen: der beste, von Hand gestoppt",
           drawn: "an der Station gezeichnet",
+          critic: "der Critic: {n} von 100",
+          criticNotAsked: "der Critic: nicht gefragt",
           right: "Richtig.",
           wrong: "Nicht ganz.",
           noGuess: "Jetzt weißt du es.",
@@ -297,11 +307,22 @@
       function describeOrigin(work) {
         if (work.author === "human") return [getLabel("human"), getLabel("drawn")];
         const isReached = work.run?.selection === "reached the threshold";
-        const detail = getLabel(isReached ? "reached" : "bestOf").replace(
+        // With a saved score the Critic's line below says what "95 or more" would.
+        const reachedKey = Number.isFinite(work.run?.finalScore) ? "final" : "reached";
+        const detail = getLabel(isReached ? reachedKey : "bestOf").replace(
           "{n}",
           work.run?.attemptCount ?? "?",
         );
         return [getLabel("machine"), detail];
+      }
+
+      // After the reveal the Critic's verdict stands next to the visitor's: a final's
+      // last score, a person's only if they asked for it after drawing.
+      function describeCritic(work) {
+        const score = work.author === "human" ? work.critique?.promptScore : work.run?.finalScore;
+        if (Number.isFinite(score)) return getLabel("critic", { n: score });
+        // Older machine works have no saved score; saying "not asked" would be untrue.
+        return work.author === "human" ? getLabel("criticNotAsked") : "";
       }
 
       function showPair() {
@@ -334,6 +355,8 @@
           const [origin, detail] = describeOrigin(work);
           appendElement(element, "strong", origin);
           appendElement(element, "span", detail);
+          const critic = describeCritic(work);
+          if (critic) appendElement(element, "span", critic, "work-critic");
         }
         answerRow.hidden = isReveal;
         revealRow.hidden = !isReveal;
@@ -456,6 +479,13 @@
           [
             "the same pair is not shown twice in a row",
             getPairKey(pickPair(works, [], "h1+m1", () => 0).works) === "h2+m1",
+          ],
+          [
+            "the Critic's verdict at the reveal",
+            describeCritic({ author: "machine", run: { finalScore: 96 } }).includes("96") &&
+              describeCritic({ author: "human", critique: { promptScore: 71 } }).includes("71") &&
+              describeCritic({ author: "human" }) === getLabel("criticNotAsked") &&
+              describeCritic({ author: "machine", run: {} }) === "",
           ],
           ["A/B order can flip", pickPair(works, votes, "", () => 0.9).works[0].id === "m1"],
         ];
