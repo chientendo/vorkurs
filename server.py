@@ -316,9 +316,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Type", answer.headers.get("Content-Type", "text/event-stream"))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            while chunk := answer.read1(4096):
-                self.wfile.write(chunk)
-                self.wfile.flush()
+            try:
+                while chunk := answer.read1(4096):
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError):
+                # The station left before the answer was done, e.g. it went home.
+                self.log_message("model call left unfinished: the page closed")
 
     def log_request(self, code="-", size="-"):
         # The studio asks every 3 s and the stations every few; logging that would bury the rest.
