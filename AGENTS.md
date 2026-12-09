@@ -784,6 +784,11 @@ Prettier defaults, without installing Prettier:
 - `async`/`await`, no `.then()` chains
 - strict equality: `===`, `!==`
 
+Quotation marks in what people see (pages, show, timelapse) and in text sent
+to the agents are »«, in English and German alike. The agent prompts ask for
+»« inside their answers too, since a `"` inside a JSON string breaks it; an
+answer that quotes otherwise is left as it is.
+
 Markdown: one blank line between blocks, lines wrapped near 80 characters,
 tables for anything with columns.
 
