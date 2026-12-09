@@ -4,7 +4,7 @@ Standard library only.
 
 The station's Draw (and the older #choose page) posts a prompt id to /next-prompt;
 the studio asks for it every few seconds. /model passes the station's
-model calls (Critic, simulated audience) on to the local Ollama. Works (human and machine) and votes
+model calls (the Critic) on to the local Ollama. Works (human and machine) and votes
 are stored as one JSON file each in data/, which stays out of git.
 Run from this folder: python3 server.py
 """
@@ -30,8 +30,7 @@ PILOT_UNTIL = "2026-12-12T00:00:00+00:00"
 MAX_TITLE_WORDS = 5
 MAX_SHAPES = 1000
 KINDS = {"circle", "square", "triangle"}
-# The station's Critic and the simulated audience: the iPad cannot reach Ollama on the Mac,
-# so the server passes their calls on.
+# The station's Critic: the iPad cannot reach Ollama on the Mac, so the server passes its calls on.
 OLLAMA_URL = "http://localhost:11434/v1/chat/completions"
 
 # The newest choice; the number lets the studio tell a new choice from an old one.
@@ -250,26 +249,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "guess": body["guess"],
             "language": body["language"],
         }
-        # The simulated audience answers a person's vote on the same pair, in the same order.
-        if body.get("voter") == "synthetic":
-            answered = next(
-                (known for known in load_folder(VOTES_FOLDER) if known["id"] == body.get("answersVoteId")),
-                None,
-            )
-            if answered is None or answered["workIds"] != work_ids:
-                self.send_error(400)
-                return
-            vote.update(
-                {
-                    "voter": "synthetic",
-                    "answersVoteId": answered["id"],
-                    "reason": read_text(body.get("reason"), 2000),
-                    "thoughts": read_text(body.get("thoughts"), 6000),
-                    "model": read_text(body.get("model"), 200),
-                    "audiencePrompt": read_text(body.get("audiencePrompt"), 40000),
-                    "settings": body["settings"] if isinstance(body.get("settings"), dict) else {},
-                }
-            )
         save(VOTES_FOLDER, vote)
         self.send_json({**vote, "isPilot": vote["createdAt"] < PILOT_UNTIL})
 

@@ -389,8 +389,6 @@
         } catch (error) {
           console.error(error);
         }
-        // The simulated audience's votes stay out of pairing and totals: they are counted apart.
-        votes = votes.filter(isPersonVote);
         pair = pickPair(works, votes, lastPairKey);
         if (pair) lastPairKey = getPairKey(pair.works);
         step = "creative";
@@ -428,75 +426,13 @@
             }),
           });
           if (!response.ok) throw new Error(`server answered ${response.status}`);
-          const vote = await response.json();
-          knownVotes = [...knownVotes, vote];
+          knownVotes = [...knownVotes, await response.json()];
           showTotals();
-          askAudience(vote, pair);
         } catch (error) {
           console.error(error);
           resultText.dataset.error = "true";
           resultText.textContent = getLabel("notSaved");
         }
-      }
-
-      // ---------- The simulated audience ----------
-
-      // After each person's vote, an AI model answers the same two questions on the same
-      // pair, in the same order, as a counter-sample. The visitor does not wait for it.
-      // shortcut: lost if the station goes home mid-call; move it to the studio if too many are lost.
-      async function askAudience(personVote, votedPair) {
-        try {
-          const settings = { audience: STATION_AUDIENCE, CRITIC_IMAGE_HEIGHT };
-          const audiencePrompt = await loadStationPrompt("audience", settings);
-          const prompt = PROMPT_POOL.find((candidate) => candidate.id === votedPair.promptId);
-          const imagesBase64 = [];
-          for (const work of votedPair.works) {
-            const { shapes } = readComposition({ shapes: work.shapes, title: work.title });
-            imagesBase64.push(await renderPngBase64(renderSvg(shapes)));
-          }
-          const [workA, workB] = votedPair.works;
-          const text = [
-            `Prompt: ${prompt?.en ?? votedPair.promptId}`,
-            `A (first image): “${workA.title}”`,
-            `B (second image): “${workB.title}”`,
-          ].join("\n");
-          const answerText = await callStationModel(STATION_AUDIENCE, audiencePrompt, text, imagesBase64);
-          const answer = readAudienceAnswer(answerText);
-          // An answer outside the choices is not counted; it is not turned into one.
-          if (!answer) {
-            console.warn("Simulated audience: unreadable answer", answerText);
-            return;
-          }
-          const response = await fetch("/votes", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...answer,
-              workIds: personVote.workIds,
-              language: "en",
-              voter: "synthetic",
-              answersVoteId: personVote.id,
-              model: STATION_AUDIENCE.model,
-              audiencePrompt,
-              settings,
-            }),
-          });
-          if (!response.ok) throw new Error(`server answered ${response.status}`);
-        } catch (error) {
-          console.error("Simulated audience:", error);
-        }
-      }
-
-      function readAudienceAnswer(answerText) {
-        const parsed = extractJson(answerText);
-        if (!["a", "b", "equal"].includes(parsed?.creative)) return null;
-        if (!["a", "b", "unknown"].includes(parsed?.guess)) return null;
-        return {
-          creative: parsed.creative,
-          guess: parsed.guess,
-          reason: typeof parsed.reason === "string" ? parsed.reason : "",
-          thoughts: getThoughts(answerText),
-        };
       }
 
       // ---------- Self-check ----------
@@ -522,15 +458,6 @@
             getPairKey(pickPair(works, [], "h1+m1", () => 0).works) === "h2+m1",
           ],
           ["A/B order can flip", pickPair(works, votes, "", () => 0.9).works[0].id === "m1"],
-          [
-            "audience answer read",
-            readAudienceAnswer('- hm\n```json\n{"creative":"equal","guess":"b","reason":"r"}\n```')?.guess === "b",
-          ],
-          [
-            "audience answer outside the choices is not counted",
-            readAudienceAnswer('{"creative":"both","guess":"b"}') === null,
-          ],
-          ["synthetic votes are not a person's", !isPersonVote({ voter: "synthetic" }) && isPersonVote({})],
         ];
         const failed = checks.find(([, isPassed]) => !isPassed);
         const text = failed ? `Self-check failed: ${failed[0]}.` : "Self-check passed.";

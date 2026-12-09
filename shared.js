@@ -482,13 +482,6 @@ const STATION_CRITIC = {
   temperature: 0,
   maxTokens: 4000,
 };
-// The simulated audience: the same model, sampled at 1 so its votes vary like a crowd's.
-const STATION_AUDIENCE = {
-  model: "qwen3-vl:8b-instruct",
-  reasoningEffort: "none",
-  temperature: 1,
-  maxTokens: 1500,
-};
 
 // agents/<name>.md with its {{NAME}} placeholders filled from settings.
 async function loadStationPrompt(agentName, settings) {
@@ -526,9 +519,4 @@ async function callStationModel(config, system, text, imagesBase64, onText = () 
     }),
   );
   return answer.text;
-}
-
-// A vote of the simulated audience, not of a person; older votes have no voter.
-function isPersonVote(vote) {
-  return vote.voter !== "synthetic";
 }
