@@ -90,6 +90,11 @@ which kinds and where they go is yours.
   grid broken on purpose for disturbance.
 - **Empty space and edge:** the white is part of the work. The edge crops,
   presses, and opens the image to what lies outside.
+- **Scale:** the sheet is A3, 297 × 420 mm; 100 units are 1 cm. Small and
+  scattered is one decision among many, not a default: if the prompt does not
+  call for it, let the composition hold the sheet. In a revision you are told
+  how much of the sheet your black covers and spans, where its weight sits and
+  how far your last revision moved; read it against your intent.
 
 Decide what the prompt means to you before you place a shape. Prefer one
 strong decision to many small ones; forty repeated squares can be one strong

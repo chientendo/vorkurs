@@ -218,6 +218,18 @@ Baseline before this, 295 revisions from 25 saved runs (7 Dec 2026): 10 %
 identical, median 40 % of shapes changed, median movement 0, score change
 median 0.
 
+**Layout told to the Maker.** Every drawn draft saves `draft.layout`,
+measured on the work drawn `LAYOUT_MEASURE_HEIGHT` (420) pixels high, so
+white cuts and the crop at the edge count: `blackShare` (% of the sheet),
+`spanWidth` and `spanHeight` (how far the black reaches, % of width and
+height) and `centreX`, `centreY` (its centre of weight, % from left and top;
+`null` on an empty page). In a revision the Maker reads these numbers for the
+draft it revises and, for its last revision, the average move in mm and how
+many shapes it changed (`describeLayout`). Facts, not rules: its prompt says
+small and scattered is a decision, not a default. Why: 104 drafts from 10 runs
+(6–7 Dec 2026) spanned a median 24 % of the sheet with 6 % black, and a
+revision moved shapes a median 6.7 mm.
+
 ## Models
 
 Each agent has its own entry in the agent config (Settings, JSON):

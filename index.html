@@ -1063,6 +1063,8 @@
       const RADICAL_AFTER = 4;
       // Earlier attempts of the concept the Maker sees, as text.
       const HISTORY_LENGTH = 3;
+      // The layout told to the Maker is measured on the work drawn this many pixels high.
+      const LAYOUT_MEASURE_HEIGHT = 420;
       // Memory entries an agent reads: the newest ones only, to fit the context.
       const MEMORY_LENGTH = 20;
       // Timelapse: a portrait frame in the show's dark look, seconds per frame type.
@@ -1184,6 +1186,7 @@
         CRITIC_IMAGE_HEIGHT,
         MEMORY_LENGTH,
         FINAL_SECONDS,
+        LAYOUT_MEASURE_HEIGHT,
       };
 
       // Local Ollama for now; see AGENTS.md for the Claude config.
@@ -1586,6 +1589,74 @@
         };
       }
 
+      // What is visible, from the drawn work: how much is black, how far the black
+      // spreads and where its weight sits, each in % of the sheet. Pixels are RGBA.
+      function measureLayout(pixels, width, height) {
+        let blackCount = 0;
+        let sumX = 0;
+        let sumY = 0;
+        let left = width;
+        let right = -1;
+        let top = height;
+        let bottom = -1;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const index = (y * width + x) * 4;
+            const brightness = (pixels[index] + pixels[index + 1] + pixels[index + 2]) / 3;
+            if (brightness >= 128) continue;
+            blackCount += 1;
+            sumX += x + 0.5;
+            sumY += y + 0.5;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        }
+        const percent = (part, whole) => Math.round((100 * part) / whole);
+        if (blackCount === 0) {
+          return { blackShare: 0, spanWidth: 0, spanHeight: 0, centreX: null, centreY: null };
+        }
+        return {
+          blackShare: percent(blackCount, width * height),
+          spanWidth: percent(right - left + 1, width),
+          spanHeight: percent(bottom - top + 1, height),
+          centreX: percent(sumX / blackCount, width),
+          centreY: percent(sumY / blackCount, height),
+        };
+      }
+
+      async function measureDraftLayout(svg) {
+        const canvas = await renderCanvas(svg, LAYOUT_MEASURE_HEIGHT);
+        const { data } = canvas
+          .getContext("2d")
+          .getImageData(0, 0, canvas.width, canvas.height);
+        return measureLayout(data, canvas.width, canvas.height);
+      }
+
+      // Facts, not rules: small and scattered may be the point, but the Maker should know.
+      function describeLayout(baseDraft, lastDraft) {
+        const layout = baseDraft.layout;
+        const lines = [];
+        if (layout) {
+          const centre =
+            layout.centreX === null
+              ? ""
+              : ` Its centre of weight sits ${layout.centreX} % from the left and ${layout.centreY} % from the top.`;
+          lines.push(
+            `Measured on the composition you revise: black covers ${layout.blackShare} % of the sheet. The black spans ${layout.spanWidth} % of the width and ${layout.spanHeight} % of the height.${centre}`,
+          );
+        }
+        const change = lastDraft?.change;
+        if (change) {
+          const changedCount = change.changedCount + change.addedCount + change.removedCount;
+          lines.push(
+            `Your last revision moved its shapes ${Math.round(change.averageMove / 10)} mm on average and changed, added or removed ${changedCount} of ${lastDraft.shapes.length} shapes.`,
+          );
+        }
+        return lines.join(" ");
+      }
+
       const STANCES = ["follow", "adapt", "reject"];
 
       // The Maker's own decisions besides the shapes; missing parts become warnings.
@@ -1681,8 +1752,11 @@
         return [
           `Your last score: ${lastDraft?.critique?.promptScore ?? "none"}. Best score of this concept: ${concept.bestScore ?? "none"}. Attempts in a row without a new best: ${concept.attemptsWithoutGain} of ${STAGNATION_LIMIT}.${setAside}`,
           `Your last attempts:\n${lines.join("\n")}`,
+          describeLayout(baseDraft, lastDraft),
           `Level: ${level}`,
-        ].join("\n\n");
+        ]
+          .filter(Boolean)
+          .join("\n\n");
       }
 
       function buildMakerMessage(promptText, approach, baseDraft, feedback, rescueNote, standing) {
@@ -1996,6 +2070,7 @@
               }
             }
             draft.svg = renderSvg(draft.shapes);
+            draft.layout = await measureDraftLayout(draft.svg);
             if (isBlankComposition(draft.shapes)) {
               concept.attemptsWithoutGain += 1;
               draft.isEmpty = true;
@@ -4170,6 +4245,31 @@
             !change.isIdentical &&
             measureChange(before, before.map((shape) => ({ ...shape }))).isIdentical,
           "change between drafts",
+        );
+        // A 10 × 10 work, black in the top left 5 × 5 quarter.
+        const pixels = new Uint8ClampedArray(10 * 10 * 4).fill(255);
+        for (let y = 0; y < 5; y += 1) {
+          for (let x = 0; x < 5; x += 1) pixels.fill(0, (y * 10 + x) * 4, (y * 10 + x) * 4 + 3);
+        }
+        const layout = measureLayout(pixels, 10, 10);
+        check(
+          layout.blackShare === 25 &&
+            layout.spanWidth === 50 &&
+            layout.spanHeight === 50 &&
+            layout.centreX === 25 &&
+            layout.centreY === 25,
+          "layout measured from pixels",
+        );
+        check(
+          measureLayout(new Uint8ClampedArray(4 * 4).fill(255), 2, 2).centreX === null,
+          "an empty page has no centre",
+        );
+        check(
+          describeLayout(
+            { layout },
+            { shapes: [{}, {}], change: { averageMove: 67, changedCount: 1, addedCount: 0, removedCount: 0 } },
+          ).includes("7 mm on average and changed, added or removed 1 of 2"),
+          "layout told to the Maker",
         );
         const replaySteps = getReplaySteps({
           ideations: [
