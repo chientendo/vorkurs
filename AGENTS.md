@@ -628,7 +628,11 @@ stopped run's final is a best-of; the stations say so.
 - One human and one machine work on the same prompt, only for prompts that
   have both. The pair whose works have the fewest votes comes first, never the
   same pair twice in a row unless it is the only one. A/B order is random.
-  Titles are always shown.
+  Titles are always shown. The prompt is the heading, the question stands under
+  it: both questions are about answers to that prompt.
+- Tapping a work answers with its letter, like the A and B buttons. A second
+  tap within `ANSWER_PAUSE_MS` (600 ms) is ignored, so a double tap does not
+  answer both questions.
 - First "Which feels more creative to you? A / Equal / B", then "Which one
   is from the AI? A / Don't know / B", then the reveal: Human or AI under each,
   for the machine with its attempt count and how the final was chosen, and

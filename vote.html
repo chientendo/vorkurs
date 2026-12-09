@@ -20,16 +20,15 @@
       .vote-header {
         padding-right: 15rem;
       }
+      /* The prompt leads: both questions are about answers to it. */
       .prompt-text {
-        font-size: 0.85rem;
-        font-family: var(--mono);
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--muted);
+        margin: 0 0 0.4rem;
+        font: 500 2.6rem/1.1 var(--sans);
+        color: var(--ink);
       }
       .question-text {
-        font-size: 2.2rem;
-        line-height: 1.1;
+        font: 500 1.4rem/1.2 var(--sans);
+        color: var(--secondary);
       }
       .pair {
         display: grid;
@@ -49,6 +48,17 @@
         min-height: 0;
         max-width: 100%;
         object-fit: contain;
+      }
+      /* A tap on a work answers with its letter, like the A and B buttons. */
+      .pair.is-choosable .work-image {
+        cursor: pointer;
+        outline: 2px solid transparent;
+        outline-offset: 4px;
+        transition: outline-color 0.15s;
+      }
+      .pair.is-choosable .work-image:hover,
+      .pair.is-choosable .work-image:active {
+        outline-color: var(--accent);
       }
       .work-letter {
         font: 500 1rem var(--mono);
@@ -137,7 +147,7 @@
         <p id="promptText" class="prompt-text"></p>
         <h1 id="questionText" class="question-text"></h1>
       </header>
-      <div class="pair">
+      <div id="pairArea" class="pair">
         <section class="work">
           <span class="work-letter">A</span>
           <img id="imageA" class="work-image" alt="" />
@@ -250,6 +260,7 @@
       let guessAnswer = null;
       let lastPairKey = "";
       let idleTimer = 0;
+      let lastAnswerAt = 0;
 
       // ---------- Pairing ----------
 
@@ -358,6 +369,7 @@
           const critic = describeCritic(work);
           if (critic) appendElement(element, "span", critic, "work-critic");
         }
+        pairArea.classList.toggle("is-choosable", !isReveal);
         answerRow.hidden = isReveal;
         revealRow.hidden = !isReveal;
         skipButton.hidden = isReveal;
@@ -427,7 +439,12 @@
         else idleTimer = setTimeout(loadPair, EMPTY_RETRY_MS);
       }
 
+      // A double tap on a work must not answer the second question as well.
+      const ANSWER_PAUSE_MS = 600;
+
       async function answer(choice) {
+        if (step === "reveal" || Date.now() - lastAnswerAt < ANSWER_PAUSE_MS) return;
+        lastAnswerAt = Date.now();
         if (step === "creative") {
           creativeAnswer = choice === "middle" ? "equal" : choice;
           step = "author";
@@ -507,6 +524,8 @@
       for (const button of document.querySelectorAll("[data-answer]")) {
         button.addEventListener("click", () => answer(button.dataset.answer));
       }
+      imageA.addEventListener("click", () => answer("a"));
+      imageB.addEventListener("click", () => answer("b"));
       nextButton.addEventListener("click", () => loadPair());
       skipButton.addEventListener("click", () => loadPair());
       homeButton.addEventListener("click", goStationHome);
