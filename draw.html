@@ -414,14 +414,6 @@
 
       // Without a touch for this long, the station goes home and the work is discarded.
       const IDLE_MS = { start: 90_000, choose: 90_000, draw: 180_000, title: 180_000, end: 90_000 };
-      // The station's Critic: the studio's default Critic, called through server.py,
-      // since the iPad cannot reach Ollama. Keep it in step with DEFAULT_AGENT_CONFIG.
-      const STATION_CRITIC = {
-        model: "qwen3-vl:8b-instruct",
-        reasoningEffort: "none",
-        temperature: 0,
-        maxTokens: 4000,
-      };
       // Grey room around the paper, in canvas units, to reach shapes past its edge.
       const EDGE = 400;
       const NEW_SHAPE_WIDTH = 800;
@@ -888,33 +880,14 @@
             OUTPUT_LANGUAGE: LANGUAGES[critiqueLanguage],
             critic: STATION_CRITIC,
           };
-          const promptResponse = await fetch("agents/critic.md", { cache: "no-store" });
-          if (!promptResponse.ok) throw new Error("agents/critic.md not loaded");
-          const criticPrompt = (await promptResponse.text()).replace(
-            /\{\{(\w+)\}\}/g,
-            (placeholder, name) => (name in settings ? String(settings[name]) : placeholder),
-          );
+          const criticPrompt = await loadStationPrompt("critic", settings);
           const imageBase64 = await renderPngBase64(renderSvg(savedShapes));
           let shownThought = "";
-          const answer = await postModel(
-            "/critic",
-            {},
-            {
-              model: STATION_CRITIC.model,
-              max_tokens: STATION_CRITIC.maxTokens,
-              temperature: STATION_CRITIC.temperature,
-              reasoning_effort: STATION_CRITIC.reasoningEffort,
-              messages: [
-                { role: "system", content: criticPrompt },
-                {
-                  role: "user",
-                  content: [
-                    { type: "image_url", image_url: { url: `data:image/png;base64,${imageBase64}` } },
-                    { type: "text", text: `Prompt: ${prompt[critiqueLanguage]}` },
-                  ],
-                },
-              ],
-            },
+          const answerText = await callStationModel(
+            STATION_CRITIC,
+            criticPrompt,
+            `Prompt: ${prompt[critiqueLanguage]}`,
+            [imageBase64],
             (partialText) => {
               // The newest key thought types in; the rest of the answer stays out of sight.
               const thought = getKeyThoughts(partialText).split("\n").at(-1);
@@ -923,13 +896,8 @@
                 typeText(criticThoughtText, thought);
               }
             },
-            (event) => ({
-              text: event.choices?.[0]?.delta?.content ?? "",
-              thinking: "",
-              isCutOff: event.choices?.[0]?.finish_reason === "length",
-            }),
           );
-          const critique = readCritique(answer.text);
+          const critique = readCritique(answerText);
           if (!Number.isFinite(critique.promptScore)) {
             criticThoughtText.textContent = getLabel("criticUnreadable");
             criticButton.hidden = false;

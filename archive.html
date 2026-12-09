@@ -160,6 +160,9 @@
           pilotTag: "pilot",
           won: "won {share} of {n} votes",
           takenForAi: "taken for the AI in {share} of {n} guesses",
+          people: "Visitors",
+          simulated: "Simulated audience: one AI model ({model}) answers each visitor's pair",
+          agreement: "Same answer as the visitor: more creative {creative}, AI guess {guess}, of {n} pairs",
           fewVotes: "{n} of {min} votes needed for a rank",
           reached: "{n} attempts, the Critic scored it 95 or more",
           bestOf: "{n} attempts, the best one, stopped by hand",
@@ -183,6 +186,9 @@
           pilotTag: "Pilot",
           won: "gewann {share} von {n} Stimmen",
           takenForAi: "für die KI gehalten in {share} von {n} Tipps",
+          people: "Besucher*innen",
+          simulated: "Simuliertes Publikum: ein KI-Modell ({model}) beantwortet das Paar jeder Stimme",
+          agreement: "Gleiche Antwort wie die Person: kreativer {creative}, KI-Tipp {guess}, von {n} Paaren",
           fewVotes: "{n} von {min} Stimmen für einen Rang",
           reached: "{n} Versuche, der Critic gab 95 oder mehr",
           bestOf: "{n} Versuche, der beste, von Hand gestoppt",
@@ -287,19 +293,52 @@
         );
       }
 
-      // Pilot votes never mix with the exhibition's; until the exhibition has votes,
-      // the wall shows the pilot's, labelled as such.
-      function showNumbers(worksById) {
-        numbersArea.replaceChildren();
-        const exhibitionCounts = countVoteTotals(votes.filter((vote) => !vote.isPilot), worksById);
-        const pilotCounts = countVoteTotals(votes.filter((vote) => vote.isPilot), worksById);
-        if (exhibitionCounts.voteCount === 0 && pilotCounts.voteCount > 0) {
-          appendElement(numbersArea, "p", getLabel("pilot"), "pilot-note");
-          showCounts(numbersArea, pilotCounts);
-          return;
+      // How often the simulated audience gave the same answers as the person whose vote it
+      // answered: same pair, same A/B order, so the letters compare directly.
+      function getAgreement(syntheticVotes, personVotes) {
+        const personById = new Map(personVotes.map((vote) => [vote.id, vote]));
+        const agreement = { pairCount: 0, creative: 0, guess: 0 };
+        for (const vote of syntheticVotes) {
+          const personVote = personById.get(vote.answersVoteId);
+          if (!personVote) continue;
+          agreement.pairCount += 1;
+          if (vote.creative === personVote.creative) agreement.creative += 1;
+          if (vote.guess === personVote.guess) agreement.guess += 1;
         }
-        showCounts(numbersArea, exhibitionCounts);
-        if (pilotCounts.voteCount === 0) return;
+        return agreement;
+      }
+
+      // Pilot votes never mix with the exhibition's; until the exhibition has votes,
+      // the wall shows the pilot's, labelled as such. The simulated audience's votes
+      // stand apart, from the same period, next to the people's.
+      function showNumbers(worksById, personVotes, syntheticVotes) {
+        numbersArea.replaceChildren();
+        const exhibitionCounts = countVoteTotals(personVotes.filter((vote) => !vote.isPilot), worksById);
+        const pilotCounts = countVoteTotals(personVotes.filter((vote) => vote.isPilot), worksById);
+        const isPilotShown = exhibitionCounts.voteCount === 0 && pilotCounts.voteCount > 0;
+        const shownSyntheticVotes = syntheticVotes.filter(
+          (vote) => Boolean(vote.isPilot) === isPilotShown,
+        );
+        const syntheticCounts = countVoteTotals(shownSyntheticVotes, worksById);
+        const hasSynthetic = syntheticCounts.voteCount > 0;
+        if (isPilotShown) appendElement(numbersArea, "p", getLabel("pilot"), "pilot-note");
+        if (hasSynthetic) appendElement(numbersArea, "p", getLabel("people"), "pilot-note");
+        showCounts(numbersArea, isPilotShown ? pilotCounts : exhibitionCounts);
+        if (hasSynthetic) {
+          const model = shownSyntheticVotes.at(-1).model || "?";
+          appendElement(numbersArea, "p", getLabel("simulated", { model }), "pilot-note");
+          showCounts(numbersArea, syntheticCounts);
+          const agreement = getAgreement(shownSyntheticVotes, personVotes);
+          if (agreement.pairCount > 0) {
+            const text = getLabel("agreement", {
+              creative: formatShare(agreement.creative, agreement.pairCount),
+              guess: formatShare(agreement.guess, agreement.pairCount),
+              n: agreement.pairCount,
+            });
+            appendElement(numbersArea, "p", text, "pilot-note");
+          }
+        }
+        if (isPilotShown || pilotCounts.voteCount === 0) return;
         const pilotText = [
           getLabel("pilot"),
           getLabel("votes", { n: pilotCounts.voteCount }),
@@ -398,8 +437,11 @@
         const visibleWorks = works.filter((work) => !work.isHidden);
         const visibleIds = new Set(visibleWorks.map((work) => work.id));
         const countedVotes = votes.filter((vote) => vote.workIds.every((id) => visibleIds.has(id)));
-        showNumbers(new Map(visibleWorks.map((work) => [work.id, work])));
-        showGallery(getWorkStats(countedVotes));
+        const personVotes = countedVotes.filter(isPersonVote);
+        const syntheticVotes = countedVotes.filter((vote) => !isPersonVote(vote));
+        showNumbers(new Map(visibleWorks.map((work) => [work.id, work])), personVotes, syntheticVotes);
+        // The gallery's ranks and guesses are people's only.
+        showGallery(getWorkStats(personVotes));
       }
 
       async function fetchJson(url) {
@@ -453,6 +495,23 @@
           ["preference follows A/B order", counts.human === 1 && counts.machine === 1 && counts.equal === 1],
           ["guesses count the AI pick", counts.correct === 2 && counts.guessCount === 2 && counts.unknown === 1],
           ["equal is half a win", stats.get("h").wins === 1.5 && stats.get("m").wins === 1.5],
+          [
+            "agreement compares the answered vote",
+            (() => {
+              const agreement = getAgreement(
+                [
+                  { answersVoteId: "p1", creative: "a", guess: "b" },
+                  { answersVoteId: "p2", creative: "a", guess: "a" },
+                  { answersVoteId: "gone", creative: "a", guess: "a" },
+                ],
+                [
+                  { id: "p1", creative: "a", guess: "a" },
+                  { id: "p2", creative: "b", guess: "a" },
+                ],
+              );
+              return agreement.pairCount === 2 && agreement.creative === 1 && agreement.guess === 1;
+            })(),
+          ],
           ["guesses per work", stats.get("m").aiGuessCount === 2 && stats.get("h").guessCount === 2],
           ["unranked works come last", ranked[2].id === "n"],
         ];

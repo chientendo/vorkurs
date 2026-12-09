@@ -53,9 +53,10 @@ wins over the default: use "Reset config" to get the default back.
 | `agents/ideator.md` | System prompt of the Ideator. |
 | `agents/maker.md` | System prompt of the Maker. |
 | `agents/critic.md` | System prompt of the Critic. |
+| `agents/audience.md` | System prompt of the simulated audience at Vote. |
 | `assets/SpaceGrotesk-*.ttf` | Page font: Regular, Medium, Bold (SIL OFL, see `assets/OFL.txt`). |
 | `assets/IBMPlexMono-*.ttf` | Mono font for labels, numbers, thoughts: Regular, Medium (SIL OFL, see `assets/OFL-IBMPlexMono.txt`). |
-| `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`), passes the station's Critic call to Ollama (`/critic`) and stores works and votes in `data/`. Python standard library only. |
+| `server.py` | Serves this folder on port 8080, holds the visitors' next prompt (`/next-prompt`), passes the station's model calls to Ollama (`/model`) and stores works and votes in `data/`. Python standard library only. |
 | `start.command` | Double-click in Finder: starts `server.py` and opens the page. |
 | `AGENTS.md` | This file. |
 
@@ -595,9 +596,9 @@ stopped run's final is a best-of; the stations say so.
   rendered image and the prompt, never that a person made it. People's earlier
   judgements stay in the studio's browser, so the station's Critic does not
   get them.
-- The iPad cannot reach Ollama on the Mac, so Draw calls `POST /critic` and
+- The iPad cannot reach Ollama on the Mac, so Draw calls `POST /model` and
   `server.py` passes the call on to the local Ollama (`OLLAMA_URL`), never to
-  an address from the request. The model is `STATION_CRITIC` in `draw.html`,
+  an address from the request. The model is `STATION_CRITIC` in `shared.js`,
   the studio's default Critic: keep the two in step. A Claude Critic is not
   offered here, since the API key stays in the studio's browser.
 - Its key thoughts type in, then the score, composition and feel, and its
@@ -627,6 +628,29 @@ stopped run's final is a best-of; the stations say so.
   Skip takes a new pair without a vote.
 - Idle: 90 s on a question, 30 s on the reveal, then home.
 
+### The simulated audience
+
+A counter-sample to the people's votes, from the Creative Director concept:
+can a system declare itself successful without a real audience?
+
+- After each saved vote, Vote asks an AI model (`STATION_AUDIENCE` in
+  `shared.js`, through `POST /model`) the same two questions on the same pair,
+  in the same A/B order, with the same titles and the prompt in English
+  (`agents/audience.md`). Like a visitor, it is not told which work is the AI's.
+  Temperature 1, so its votes vary like a crowd's.
+- The visitor does not wait and does not see its answer. If the station goes
+  home mid-call (about 20 s), that answer is lost.
+- Stored as a vote with `voter: "synthetic"`, `answersVoteId` (the person's
+  vote; the server checks it exists and has the same pair and order),
+  `reason`, `thoughts`, `model`, `audiencePrompt` and `settings`. An answer
+  outside the choices is not stored and not turned into one.
+- Its votes stay out of pairing, the reveal's totals and the gallery's ranks
+  (`isPersonVote` in `shared.js`). The archive wall shows them apart, under
+  "Simulated audience", from the same period as the people's, with how often
+  they gave the same answers as the person whose vote they answered
+  (`getAgreement`).
+- One model sampled many times is not a crowd. The wall names the model.
+
 ### Archive wall (`archive.html`)
 
 - It scrolls down on its own (`WALL_PIXELS_PER_SECOND`), rests
@@ -635,7 +659,8 @@ stopped run's final is a best-of; the stations say so.
   down a screen at a time. `#admin` and `#selfcheck` do not scroll.
 
 - **Numbers wall:** which side people found more creative (human, AI, equal)
-  and how often a guess recognised the AI, each with its count.
+  and how often a guess recognised the AI, each with its count; below, the
+  same for the simulated audience, and how often it agreed with the visitor.
 - **Gallery** by category and prompt. Within a prompt, works are ranked by
   their share of votes won, once they have `MIN_VOTES_FOR_RANK` (3) votes;
   "equal" counts as half a win. Each work shows title, votes and how often a
@@ -660,7 +685,7 @@ stopped run's final is a best-of; the stations say so.
 | `GET /votes`, `POST /votes` | All votes; adds one. |
 | `POST /works/<id>/hide` | `{ "isHidden": true }` hides a work, `false` shows it again. |
 | `POST /works/<id>/critique` | Stores the Critic's critique on a human work. |
-| `POST /critic` | Passes the station's Critic call on to the local Ollama and streams its answer back. |
+| `POST /model` | Passes a station's model call (Critic, simulated audience) on to the local Ollama and streams the answer back. |
 
 A work:
 
@@ -690,7 +715,9 @@ it: the filled `criticPrompt` and `settings`.
 
 A vote: `id`, `createdAt`, `workIds` (A, B in the order shown), `creative`
 (`"a"`, `"b"` or `"equal"`), `guess` (`"a"`, `"b"` or `"unknown"`),
-`language`. No personal data.
+`language`. No personal data. A vote of the simulated audience adds `voter`,
+`answersVoteId`, `reason`, `thoughts`, `model`, `audiencePrompt` and
+`settings`; older votes have no `voter` and are people's.
 
 The server checks only the shape of the data. Anyone on the station network
 can post works or hide them: keep that network closed.
@@ -820,6 +847,7 @@ tables for anything with columns.
 | **archive wall** | The archive on a screen nobody touches, scrolling on its own. | gallery, kiosk |
 | **pair** | One human and one machine work on the same prompt, shown at Vote. | match, duel |
 | **vote** | One visitor's answers on a pair: `creative` and `guess`. | rating |
+| **simulated audience** | An AI model that answers each visitor's pair as a counter-sample; its votes have `voter: "synthetic"`. | synthetic crowd, bot votes |
 | **pilot** | Works and votes from before `PILOT_UNTIL`; counted apart. | test data, beta |
 | **memory** | What the page keeps across runs: `approaches` and `judgements`. | history, knowledge |
 | **judgement** | A person's verdict on one attempt in the viewer: `verdict` (`good` or `weak`), `reason`, with the Critic's `analysis` and `promptScore`. | rating, like, review |

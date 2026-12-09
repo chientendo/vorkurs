@@ -3,12 +3,13 @@
 Standard library only.
 
 The station's Draw (and the older #choose page) posts a prompt id to /next-prompt;
-the studio asks for it every few seconds. /critic passes the station's Critic
-call on to the local Ollama. Works (human and machine) and votes
+the studio asks for it every few seconds. /model passes the station's
+model calls (Critic, simulated audience) on to the local Ollama. Works (human and machine) and votes
 are stored as one JSON file each in data/, which stays out of git.
 Run from this folder: python3 server.py
 """
 
+import functools
 import http.server
 import json
 import math
@@ -21,7 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 PORT = 8080
-DATA_FOLDER = Path(__file__).parent / "data"
+DATA_FOLDER = Path(__file__).resolve().parent / "data"
 WORKS_FOLDER = DATA_FOLDER / "works"
 VOTES_FOLDER = DATA_FOLDER / "votes"
 # Works and votes created before this moment are pilot data; set it before opening day.
@@ -29,7 +30,8 @@ PILOT_UNTIL = "2026-12-12T00:00:00+00:00"
 MAX_TITLE_WORDS = 5
 MAX_SHAPES = 1000
 KINDS = {"circle", "square", "triangle"}
-# The station's Critic: the iPad cannot reach Ollama on the Mac, so the server passes its call on.
+# The station's Critic and the simulated audience: the iPad cannot reach Ollama on the Mac,
+# so the server passes their calls on.
 OLLAMA_URL = "http://localhost:11434/v1/chat/completions"
 
 # The newest choice; the number lets the studio tell a new choice from an old one.
@@ -188,8 +190,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.post_hide(self.path.split("/")[2], body)
         elif re.fullmatch(r"/works/[0-9A-Za-z-]{1,60}/critique", self.path):
             self.post_critique(self.path.split("/")[2], body)
-        elif self.path == "/critic":
-            self.post_critic(body)
+        elif self.path == "/model":
+            self.post_model(body)
         else:
             self.send_error(404)
 
@@ -248,6 +250,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             "guess": body["guess"],
             "language": body["language"],
         }
+        # The simulated audience answers a person's vote on the same pair, in the same order.
+        if body.get("voter") == "synthetic":
+            answered = next(
+                (known for known in load_folder(VOTES_FOLDER) if known["id"] == body.get("answersVoteId")),
+                None,
+            )
+            if answered is None or answered["workIds"] != work_ids:
+                self.send_error(400)
+                return
+            vote.update(
+                {
+                    "voter": "synthetic",
+                    "answersVoteId": answered["id"],
+                    "reason": read_text(body.get("reason"), 2000),
+                    "thoughts": read_text(body.get("thoughts"), 6000),
+                    "model": read_text(body.get("model"), 200),
+                    "audiencePrompt": read_text(body.get("audiencePrompt"), 40000),
+                    "settings": body["settings"] if isinstance(body.get("settings"), dict) else {},
+                }
+            )
         save(VOTES_FOLDER, vote)
         self.send_json({**vote, "isPilot": vote["createdAt"] < PILOT_UNTIL})
 
@@ -278,7 +300,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_json(work)
 
     # Only to the local Ollama, never to an address from the request; the answer streams through.
-    def post_critic(self, body):
+    def post_model(self, body):
         request = urllib.request.Request(
             OLLAMA_URL,
             data=json.dumps(body).encode(),
@@ -318,4 +340,6 @@ if __name__ == "__main__":
     host = socket.gethostname()
     print(f"VORKURS: http://localhost:{PORT}")
     print(f"On the same network: station http://{host}:{PORT}/station.html, archive wall /archive.html")
-    http.server.ThreadingHTTPServer(("", PORT), Handler).serve_forever()
+    # By path, not the working folder: that one vanishes when the drive is mounted again.
+    handler = functools.partial(Handler, directory=str(Path(__file__).resolve().parent))
+    http.server.ThreadingHTTPServer(("", PORT), handler).serve_forever()

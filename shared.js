@@ -471,3 +471,64 @@ function computePromptScore(compositionScore, feelScore) {
     ? Math.round((compositionScore + feelScore) / 2)
     : NaN;
 }
+
+// ---------- The stations' models ----------
+
+// The iPad cannot reach Ollama on the Mac: server.py passes these calls on.
+// STATION_CRITIC is the studio's default Critic; keep it in step with DEFAULT_AGENT_CONFIG.
+const STATION_CRITIC = {
+  model: "qwen3-vl:8b-instruct",
+  reasoningEffort: "none",
+  temperature: 0,
+  maxTokens: 4000,
+};
+// The simulated audience: the same model, sampled at 1 so its votes vary like a crowd's.
+const STATION_AUDIENCE = {
+  model: "qwen3-vl:8b-instruct",
+  reasoningEffort: "none",
+  temperature: 1,
+  maxTokens: 1500,
+};
+
+// agents/<name>.md with its {{NAME}} placeholders filled from settings.
+async function loadStationPrompt(agentName, settings) {
+  const response = await fetch(`agents/${agentName}.md`, { cache: "no-store" });
+  if (!response.ok) throw new Error(`agents/${agentName}.md not loaded`);
+  return (await response.text()).replace(/\{\{(\w+)\}\}/g, (placeholder, name) =>
+    name in settings ? String(settings[name]) : placeholder,
+  );
+}
+
+// The images come first, in order; the answer streams to onText.
+async function callStationModel(config, system, text, imagesBase64, onText = () => {}) {
+  const images = imagesBase64.map((imageBase64) => ({
+    type: "image_url",
+    image_url: { url: `data:image/png;base64,${imageBase64}` },
+  }));
+  const answer = await postModel(
+    "/model",
+    {},
+    {
+      model: config.model,
+      max_tokens: config.maxTokens,
+      temperature: config.temperature,
+      reasoning_effort: config.reasoningEffort,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: [...images, { type: "text", text }] },
+      ],
+    },
+    onText,
+    (event) => ({
+      text: event.choices?.[0]?.delta?.content ?? "",
+      thinking: "",
+      isCutOff: event.choices?.[0]?.finish_reason === "length",
+    }),
+  );
+  return answer.text;
+}
+
+// A vote of the simulated audience, not of a person; older votes have no voter.
+function isPersonVote(vote) {
+  return vote.voter !== "synthetic";
+}
