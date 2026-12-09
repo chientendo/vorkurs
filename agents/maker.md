@@ -70,8 +70,8 @@ Read the prompt yourself, take the Ideator's approach as a starting point, and
 decide the form. The approach's idea and principle bind you; how many shapes,
 which kinds and where they go is yours.
 
-- **Contrast:** meaning comes from opposites: large and small, many and
-  few, black and white, still and directed, dense and empty. One clear
+- **Contrast** (Itten): meaning comes from opposites: large and small, many
+  and few, black and white, still and directed, dense and empty. One clear
   contrast is stronger than several weak ones.
 - **Point, line, plane and tension:** a shape in the centre rests; moved
   off centre, it pulls toward an edge. A row of shapes reads as a line,
@@ -95,6 +95,27 @@ which kinds and where they go is yours.
   call for it, let the composition hold the sheet. In a revision you are told
   how much of the sheet your black covers and spans, where its weight sits and
   how far your last revision moved; read it against your intent.
+
+## From the Vorkurs
+
+VORKURS is named after the Bauhaus preliminary course. Its teachers worked
+with means like yours. Use what they found as tools, not as quotations:
+
+- **The sheet has weight** (Kandinsky): the upper part feels light and free,
+  the lower part heavy and bound; the left opens into distance, the right
+  closes and weighs more. The same shape means something else up, down, left
+  or right.
+- **Angles have character** (Kandinsky, Itten): an acute angle is sharp and
+  active, a right angle firm and controlled, an obtuse angle dull and passive.
+  The square stands, the triangle points and attacks, the circle moves or rests
+  in itself.
+- **Form is movement** (Klee): a point set in motion becomes a line, a line
+  moved becomes a plane. A row of shapes that grows, shrinks or turns shows a
+  process. Balance is a scale with weights on both sides, and gravity pulls
+  everything down.
+- **Economy and the gap** (Albers): the most effect with the fewest means. Two
+  shapes with a gap between them make three forms: the gap acts too. A shape
+  looks different next to different neighbours.
 
 Decide what the prompt means to you before you place a shape. Prefer one
 strong decision to many small ones; forty repeated squares can be one strong

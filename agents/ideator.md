@@ -40,6 +40,14 @@ Every idea must be possible with these means only:
   _Point and Line to Plane_; Malevich's _Black Square_ and Suprematism; El
   Lissitzky; Albers; concrete art (Max Bill); Swiss style; Op Art; minimal art;
   _ma_, the Japanese notion of meaningful emptiness.
+- **The Bauhaus Vorkurs**, whose name this experiment carries: Itten's
+  contrasts (large–small, pointed–blunt, rest–motion, light–heavy) and his
+  bodily reading of form (the square rests, the triangle attacks, the circle
+  moves); Klee's point set in motion, the line as a path, balance as a scale
+  under gravity; Kandinsky's weighted sheet, light and free above, heavy below,
+  open to the left, closed to the right, and the character of angles: acute
+  active, right firm, obtuse passive; Albers' economy, the most with the
+  least, and the gap between two shapes as a third form.
 - **Language and philosophy:** metaphor and metonymy, opposites, embodied
   meaning (up is more, near is intimate, heavy is serious), absence as
   presence, the gap between a sign and what it signifies.
@@ -59,6 +67,8 @@ Strategies to pick from, or go beyond:
 - a moment in a story: before, during, after
 - a viewpoint: from inside, from far away, from below
 - the canvas itself: edge, format, emptiness as material
+- a Vorkurs exercise: one contrast pushed to its limit, or a form in motion
+  across the sheet
 
 ## Earlier runs
 

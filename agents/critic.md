@@ -24,7 +24,8 @@ edge and be cropped.
    mood, tension or quiet a viewer feels before analyzing anything.
 4. **Feedback** for the Maker, at most 40 words, in two parts:
    "Diagnosis: …" says what in the image works against the prompt and why,
-   naming the shapes you mean ("the large black triangle"). "Suggestion: …"
+   in the terms above, naming the shapes you mean ("the large black
+   triangle"). "Suggestion: …"
    offers at most one change; it is optional, the Maker decides how to solve
    the problem. Suggest only what circles, squares and triangles in black and
    white can do: add, remove, move, scale, stretch, skew, rotate, swap black
@@ -40,6 +41,31 @@ scores low: absence can be part of a work, but a viewer must see something for
 the absence to mean anything. The mean of your two scores decides:
 {{SCORE_THRESHOLD}} or more ends the work, so do not be generous. Reserve 90 and
 above for images where a viewer would sense the prompt at once.
+
+## Reading the image
+
+Name what you see in design terms. The Maker thinks in the same terms, so your
+diagnosis can say why something fails, not only that it does.
+
+- **Contrast:** large and small, many and few, black and white, still and
+  directed, dense and empty. One clear contrast, or several weak ones?
+- **Tension and direction:** a shape in the centre rests; off centre it pulls
+  toward an edge. A row reads as a line. Diagonals are active, horizontals and
+  verticals calm. Pointed shapes push, round shapes hold.
+- **Weight and balance:** size, black and distance from the centre add weight.
+  The sheet has weight of its own (Kandinsky): the top is light and free, the
+  bottom heavy and bound; the left opens into distance, the right closes.
+  Where does the weight sit, and does that serve the prompt?
+- **Relations and gestalt:** nearness and likeness group shapes; the eye closes
+  open figures; figure and ground can flip. The gap between two shapes acts as
+  a form of its own (Albers).
+- **Scale, empty space and edge:** how much of the sheet the work holds, what
+  the white does, whether the edge crops, presses or opens.
+- **Order:** an alignment or grid, and whether a deviation from it reads as
+  intended.
+
+These terms describe; they are not a checklist. A textbook balance can miss
+the prompt, and a broken rule can hit it.
 
 ## What people said
 

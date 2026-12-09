@@ -75,7 +75,8 @@ run; no page reload needed.
    why. Thoughts and all approaches are logged.
 2. **Maker** (convergent): a designer, not an executor. Its prompt has a
    compact design section (contrast, tension, weight and balance, relations,
-   gestalt, grid, empty space and edge). It thinks first in short lines
+   gestalt, grid, empty space and edge, scale) and a section "From the
+   Vorkurs" (see Design knowledge below). It thinks first in short lines
    (`* ` key, shown live; `- ` detail), then answers with its own `grid`, the
    composition (JSON) and a title. The approach's idea and principle bind it;
    the form is its own.
@@ -129,6 +130,21 @@ run; no page reload needed.
 
 The `promptScore` measures fit to the prompt as the Critic judges it, not
 creativity in general.
+
+**Design knowledge.** All three prompts share one design vocabulary, so the
+Critic's diagnosis names causes in the terms the Maker thinks in. It comes
+from the Bauhaus preliminary course, condensed into rules for circles,
+squares and triangles, in our own words: Itten's contrasts and the character
+of forms, Klee's form as movement and balance under gravity, Kandinsky's
+weighted sheet (top light, bottom heavy, left open, right closed) and the
+character of angles, Albers' economy and the gap as a form. Each agent gets
+it for its role: the Ideator as a source of ideas and a strategy ("a Vorkurs
+exercise"), the Maker as tools ("From the Vorkurs"), the Critic as terms for
+reading ("Reading the image"), with the note that they describe and are not a
+checklist; it still scores fit to the prompt. Klee's and Kandinsky's books are
+in the public domain, Itten's and Albers' are not: paraphrase their ideas,
+never paste their text. Added 9 Dec 2026; compare feedback and scores before
+and after.
 
 The Ideator's thoughts are what the model writes as part of its answer, asked
 for by its prompt. They are its stated reasoning, not a view into how the model
