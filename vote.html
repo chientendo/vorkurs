@@ -237,6 +237,7 @@
           reached: "final after {n} attempts: the Critic scored it 95 or more",
           final: "final after {n} attempts",
           bestOf: "final after {n} attempts: the best one, stopped by hand",
+          limit: "final after {n} attempts: the best one, at the attempt limit",
           drawn: "drawn at the station",
           critic: "the Critic: {n} of 100",
           criticNotAsked: "the Critic: not asked for",
@@ -263,6 +264,7 @@
           reached: "Ergebnis nach {n} Versuchen: der Critic gab 95 oder mehr",
           final: "Ergebnis nach {n} Versuchen",
           bestOf: "Ergebnis nach {n} Versuchen: der beste, von Hand gestoppt",
+          limit: "Ergebnis nach {n} Versuchen: der beste, am Versuchslimit",
           drawn: "an der Station gezeichnet",
           critic: "der Critic: {n} von 100",
           criticNotAsked: "der Critic: nicht gefragt",
@@ -351,10 +353,10 @@
 
       function describeOrigin(work) {
         if (work.author === "human") return [getLabel("human"), getLabel("drawn")];
-        const isReached = work.run?.selection === "reached the threshold";
+        const key = getSelectionKey(work.run?.selection);
         // With a saved score the Critic's line below says what "95 or more" would.
-        const reachedKey = Number.isFinite(work.run?.finalScore) ? "final" : "reached";
-        const detail = getLabel(isReached ? reachedKey : "bestOf").replace(
+        const isScored = Number.isFinite(work.run?.finalScore);
+        const detail = getLabel(key === "reached" && isScored ? "final" : key).replace(
           "{n}",
           work.run?.attemptCount ?? "?",
         );

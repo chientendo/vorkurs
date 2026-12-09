@@ -1058,6 +1058,9 @@
       const APPROACH_COUNT = 5;
       // Attempts in a row without a new best score before the concept is switched.
       const STAGNATION_LIMIT = 5;
+      // Attempts per run before the best one becomes the final and the next prompt
+      // comes: 23 of 27 saved runs that reached the threshold did so within 20.
+      const MAX_ATTEMPTS = 20;
       // Attempts without a new best before a revision must go bold, then radical.
       const BOLD_AFTER = 2;
       const RADICAL_AFTER = 4;
@@ -1126,7 +1129,8 @@
           newConcept: "new concept",
           final: "Final",
           reached: "reached the threshold",
-          bestOf: "stopped: best of {n} attempts",
+          // Stopped by hand or at the attempt limit; the run data says which.
+          bestOf: "best of {n} attempts",
           choose: "Choose what the machine works on next",
           notSent: "Not sent. Please try again.",
           attempts: "attempts",
@@ -1153,7 +1157,7 @@
           newConcept: "neues Konzept",
           final: "Ergebnis",
           reached: "Schwelle erreicht",
-          bestOf: "gestoppt: bester von {n} Versuchen",
+          bestOf: "bester von {n} Versuchen",
           choose: "Wähle, woran die Maschine als Nächstes arbeitet",
           notSent: "Nicht gesendet. Bitte noch einmal versuchen.",
           attempts: "Versuche",
@@ -1186,6 +1190,7 @@
         CRITIC_IMAGE_HEIGHT,
         MEMORY_LENGTH,
         FINAL_SECONDS,
+        MAX_ATTEMPTS,
         LAYOUT_MEASURE_HEIGHT,
       };
 
@@ -1987,8 +1992,9 @@
         run.approaches.push(...run.ideations.at(-1).approaches);
         let thresholdDraft = null;
 
-        // No attempt limit: runs until the threshold or the Stop button.
-        while (!isStopRequested && !thresholdDraft) {
+        // Runs until the threshold, the Stop button or MAX_ATTEMPTS.
+        const isAtLimit = () => run.drafts.length >= MAX_ATTEMPTS;
+        while (!isStopRequested && !thresholdDraft && !isAtLimit()) {
           const concept = {
             number: run.concepts.length + 1,
             approach,
@@ -2013,7 +2019,11 @@
           let feedback = null;
           let rescueNote = null;
           let didRescueSwitch = false;
-          while (!isStopRequested && concept.attemptsWithoutGain < STAGNATION_LIMIT) {
+          while (
+            !isStopRequested &&
+            !isAtLimit() &&
+            concept.attemptsWithoutGain < STAGNATION_LIMIT
+          ) {
             const attempt = run.drafts.length + 1;
             concept.attemptCount += 1;
             const level = baseDraft ? getChangeLevel(concept.attemptsWithoutGain) : null;
@@ -2131,7 +2141,7 @@
               ].join("\n");
             }
             feedback = baseFeedback;
-            if (shouldRescue(concept) && !isStopRequested) {
+            if (shouldRescue(concept) && !isStopRequested && !isAtLimit()) {
               const rescue = await rescueConcept(
                 run,
                 prompt,
@@ -2163,7 +2173,7 @@
           }
           showConceptHeading();
 
-          if (isStopRequested || thresholdDraft) break;
+          if (isStopRequested || thresholdDraft || isAtLimit()) break;
           if (!didRescueSwitch) {
             concept.isClosed = true;
             approach = await ideate(
@@ -2191,10 +2201,8 @@
               shapes: finalDraft.shapes,
               title: finalDraft.title,
               promptScore: finalDraft.critique.promptScore,
-              // Stopping by hand picks the best attempt: a best-of, said openly.
-              selection: thresholdDraft
-                ? "reached the threshold"
-                : `stopped by hand: best of ${run.drafts.length} attempts`,
+              // Stopping picks the best attempt: a best-of, said openly.
+              selection: describeSelection(Boolean(thresholdDraft), isStopRequested, run.drafts.length),
             }
           : null;
         run.finishedAt = new Date().toISOString();
@@ -2202,6 +2210,12 @@
         showFinal(run);
         if (run.final) addFinalToArchive(run);
         await speechQueue;
+      }
+
+      function describeSelection(isReached, isStoppedByHand, attemptCount) {
+        if (isReached) return "reached the threshold";
+        if (isStoppedByHand) return `stopped by hand: best of ${attemptCount} attempts`;
+        return `attempt limit: best of ${attemptCount} attempts`;
       }
 
       // ---------- Archive ----------
@@ -4270,6 +4284,13 @@
             { shapes: [{}, {}], change: { averageMove: 67, changedCount: 1, addedCount: 0, removedCount: 0 } },
           ).includes("7 mm on average and changed, added or removed 1 of 2"),
           "layout told to the Maker",
+        );
+        check(
+          describeSelection(false, false, 20) === "attempt limit: best of 20 attempts" &&
+            getSelectionKey(describeSelection(false, false, 20)) === "limit" &&
+            getSelectionKey(describeSelection(false, true, 7)) === "bestOf" &&
+            getSelectionKey(describeSelection(true, false, 3)) === "reached",
+          "final chosen at the attempt limit",
         );
         const replaySteps = getReplaySteps({
           ideations: [

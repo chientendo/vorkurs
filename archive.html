@@ -163,6 +163,7 @@
           fewVotes: "{n} of {min} votes needed for a rank",
           reached: "{n} attempts, the Critic scored it 95 or more",
           bestOf: "{n} attempts, the best one, stopped by hand",
+          limit: "{n} attempts, the best one, at the attempt limit",
           empty: "No works yet.",
           hide: "Hide",
           show: "Show again",
@@ -186,6 +187,7 @@
           fewVotes: "{n} von {min} Stimmen für einen Rang",
           reached: "{n} Versuche, der Critic gab 95 oder mehr",
           bestOf: "{n} Versuche, der beste, von Hand gestoppt",
+          limit: "{n} Versuche, der beste, am Versuchslimit",
           empty: "Noch keine Werke.",
           hide: "Ausblenden",
           show: "Wieder zeigen",
@@ -310,7 +312,7 @@
 
       function describeOrigin(work) {
         if (work.author === "human") return getLabel("human");
-        const key = work.run?.selection === "reached the threshold" ? "reached" : "bestOf";
+        const key = getSelectionKey(work.run?.selection);
         return `${getLabel("machine")} · ${getLabel(key, { n: work.run?.attemptCount ?? "?" })}`;
       }
 

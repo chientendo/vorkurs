@@ -520,3 +520,9 @@ async function callStationModel(config, system, text, imagesBase64, onText = () 
   );
   return answer.text;
 }
+
+// How a machine final was chosen, as a label key: reached, limit or bestOf.
+function getSelectionKey(selection) {
+  if (selection === "reached the threshold") return "reached";
+  return selection?.startsWith("attempt limit") ? "limit" : "bestOf";
+}

@@ -121,12 +121,16 @@ run; no page reload needed.
    untried approaches, thinks out loud and picks one or proposes new ones.
    Closed concepts can never be chosen again (one retry, then the run stops).
    The Maker starts the new concept fresh.
-7. No attempt limit: the run ends at the threshold or with **Stop after this
-   attempt**.
-8. **Final:** the attempt that reached the threshold. If stopped by hand, the
-   best attempt of the whole run (earlier one on a tie), marked in
-   `final.selection` and on the page as "best of N attempts". That is a
-   best-of; say so wherever the final is shown.
+7. **Attempt limit:** the run ends at the threshold, with **Stop after this
+   attempt**, or after `MAX_ATTEMPTS` (20) attempts. Why 20: of 27 saved runs
+   that reached the threshold (4–9 Dec 2026), 23 did so within 19 attempts;
+   the other four took 29 to 89. A model call took a median 37 s per attempt,
+   so 20 attempts are about 12 minutes plus the show's pace.
+8. **Final:** the attempt that reached the threshold. If stopped by hand or
+   at the limit, the best attempt of the whole run (earlier one on a tie),
+   marked in `final.selection` (`"stopped by hand: best of N attempts"` or
+   `"attempt limit: best of N attempts"`) and on the page as "best of N
+   attempts". That is a best-of; say so wherever the final is shown.
 
 The `promptScore` measures fit to the prompt as the Critic judges it, not
 creativity in general.
@@ -458,8 +462,8 @@ the operator console.
 
 ### Exhibition loop
 
-- **Loop** in the control bar keeps runs coming. A run still ends only at the
-  threshold (the struggle is the point) or with Stop. After each run the
+- **Loop** in the control bar keeps runs coming. A run ends at the threshold
+  (the struggle is the point), with Stop or at the attempt limit. After each run the
   final stays `FINAL_SECONDS` (60), then the next run starts.
 - The next prompt is the visitors' choice waiting in **Up next** (one slot; a
   later choice replaces it), otherwise one the machine picks at random from
@@ -614,7 +618,8 @@ The studio's **Open station…** opens either in a new tab.
 Only a run's final goes to the archive. The studio posts it when a run ends.
 For an older run: Load run, then **Add final to archive**. The server keeps
 one work per run (`run.startedAt`), so sending one twice is harmless. A
-stopped run's final is a best-of; the stations say so.
+stopped run's final is a best-of, by hand or at the attempt limit; the
+stations say which (`getSelectionKey` in `shared.js`).
 
 ### The Critic on request
 
@@ -868,8 +873,9 @@ decisions for the prototype, made on 4 Dec 2026:
 2. **Kinds may repeat, without an upper limit.** The concept allowed each form
    at most once. This also makes prompts such as repetition and similarity
    possible.
-3. **The machine revises until the Critic gives 95.** No attempt limit
-   (changed on 4 Dec 2026 from "at most two revisions, like a human"). The
+3. **The machine revises until the Critic gives 95**, or for at most
+   `MAX_ATTEMPTS` (20) attempts (changed on 4 Dec 2026 from "at most two
+   revisions, like a human"; the limit added on 9 Dec 2026). The
    concept gives both sides the same two revisions; the number of attempts is
    therefore logged with every run and must be shown next to machine drafts.
 4. **Lenient reading.** Rule breaks are drawn and logged as warnings; an
