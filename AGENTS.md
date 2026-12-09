@@ -628,8 +628,11 @@ stopped run's final is a best-of; the stations say so.
 - One human and one machine work on the same prompt, only for prompts that
   have both. The pair whose works have the fewest votes comes first, never the
   same pair twice in a row unless it is the only one. A/B order is random.
-  Titles are always shown. The prompt is the heading, the question stands under
-  it: both questions are about answers to that prompt.
+  Titles are always shown. The prompt is the heading; under it the question
+  stands in a black band with "Question 1 of 2" / "2 of 2" (then "Reveal").
+  A new question flashes the band blue, so the switch to the second one is
+  not missed (skipped with reduced motion). Both questions are about answers
+  to that prompt.
 - Tapping a work answers with its letter, like the A and B buttons. A second
   tap within `ANSWER_PAUSE_MS` (600 ms) is ignored, so a double tap does not
   answer both questions.

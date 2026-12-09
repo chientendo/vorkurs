@@ -20,15 +20,42 @@
       .vote-header {
         padding-right: 15rem;
       }
-      /* The prompt leads: both questions are about answers to it. */
+      /* The prompt sets the context; the question in its dark band is what to answer now. */
       .prompt-text {
-        margin: 0 0 0.4rem;
-        font: 500 2.6rem/1.1 var(--sans);
+        margin: 0 0 0.6rem;
+        font: 500 2rem/1.1 var(--sans);
         color: var(--ink);
       }
+      .question-band {
+        display: flex;
+        align-items: baseline;
+        gap: 1.2rem;
+        padding: 0.6rem 1rem;
+        background: var(--ink);
+        color: var(--panel);
+      }
+      .question-band.is-new {
+        animation: question-arrive 0.9s ease-out;
+      }
+      @keyframes question-arrive {
+        from {
+          background: var(--accent);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .question-band.is-new {
+          animation: none;
+        }
+      }
+      .step-text {
+        flex: none;
+        font: 500 0.85rem var(--mono);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.7;
+      }
       .question-text {
-        font: 500 1.4rem/1.2 var(--sans);
-        color: var(--secondary);
+        font: 500 2rem/1.15 var(--sans);
       }
       .pair {
         display: grid;
@@ -145,7 +172,10 @@
     <main id="voteScreen" class="vote-screen" hidden>
       <header class="vote-header">
         <p id="promptText" class="prompt-text"></p>
-        <h1 id="questionText" class="question-text"></h1>
+        <div id="questionBand" class="question-band">
+          <span id="stepText" class="step-text"></span>
+          <h1 id="questionText" class="question-text"></h1>
+        </div>
       </header>
       <div id="pairArea" class="pair">
         <section class="work">
@@ -198,6 +228,8 @@
         en: {
           creative: "Which feels more creative to you?",
           author: "Which one is from the AI?",
+          stepOf: "Question {n} of 2",
+          reveal: "Reveal",
           equal: "Equal",
           unknown: "Don't know",
           human: "Human",
@@ -222,6 +254,8 @@
         de: {
           creative: "Welches wirkt auf dich kreativer?",
           author: "Welches stammt von der KI?",
+          stepOf: "Frage {n} von 2",
+          reveal: "Auflösung",
           equal: "Gleich",
           unknown: "Weiß nicht",
           human: "Mensch",
@@ -348,7 +382,16 @@
         if (!pair) return;
         const prompt = PROMPT_POOL.find((candidate) => candidate.id === pair.promptId);
         promptText.textContent = prompt ? prompt[language] : pair.promptId;
-        questionText.textContent = getLabel(step === "creative" ? "creative" : "author");
+        const question = getLabel(step === "creative" ? "creative" : "author");
+        // A new question flashes in, so the switch to the second one is not missed.
+        if (questionText.textContent !== question) {
+          questionBand.classList.remove("is-new");
+          void questionBand.offsetWidth;
+          questionBand.classList.add("is-new");
+        }
+        questionText.textContent = question;
+        stepText.textContent =
+          step === "reveal" ? getLabel("reveal") : getLabel("stepOf", { n: step === "creative" ? 1 : 2 });
         middleButton.textContent = getLabel(step === "creative" ? "equal" : "unknown");
         const [workA, workB] = pair.works;
         imageA.src = getWorkUrl(workA);
